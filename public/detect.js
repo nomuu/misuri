@@ -66,40 +66,6 @@
     return nearest(same, disk.gb, gigabytes) || null;
   }
 
-  /**
-   * A double-clickable Windows file: the first lines are batch, which hands the
-   * rest of the same file to PowerShell. It opens the website with the result.
-   */
-  function launcher(script, site) {
-    return [
-      '<# :',
-      '@echo off',
-      'echo Misuri: reading your PC parts...',
-      'set "MISURI_FILE=%~f0"',
-      'powershell -NoProfile -Command "Invoke-Expression (Get-Content -Raw -LiteralPath $env:MISURI_FILE)"',
-      'if errorlevel 1 pause',
-      'exit /b',
-      '#>',
-      `$result = ${script.trim()}`,
-      'if (-not $result) { Write-Host "Misuri could not read this PC."; exit 1 }',
-      '$result | Set-Clipboard',
-      // The text after # stays in the browser; it is never sent to the web server.
-      "$data = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($result)).Replace('+', '-').Replace('/', '_').TrimEnd('=')",
-      `Start-Process "${site}/#detect=$data"`,
-    ].join('\n').replace(/\r/g, '').replace(/\n/g, '\r\n') + '\r\n';
-  }
-
-  /** Reads the text after "#detect=" back into a report, or null. */
-  function decode(data) {
-    try {
-      if (data.length > 30000) return null;
-      const binary = atob(data.replace(/-/g, '+').replace(/_/g, '/'));
-      return parse(new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0))));
-    } catch {
-      return null;
-    }
-  }
-
   /** Accepts the JSON text pasted by the user; returns null when it is not a Misuri report. */
   function parse(text) {
     try {
@@ -145,7 +111,7 @@
     return rows;
   }
 
-  const DETECT = { parse, match, launcher, decode };
+  const DETECT = { parse, match };
   if (typeof module === 'object') module.exports = DETECT;
   else root.DETECT = DETECT;
 })(this);

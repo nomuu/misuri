@@ -526,51 +526,28 @@ async function showManual() {
   const command = `${script.trim().replace(/\r/g, '')} | Set-Clipboard; Write-Host 'Misuri: copied. Paste it into the website.'`;
   const input = el('textarea', { rows: 5, placeholder: t('detectPaste'), 'aria-label': t('detectPaste') });
   const error = el('p', { class: 'why', role: 'alert' });
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([DETECT.launcher(script, location.origin)], { type: 'application/octet-stream' }));
-    el('a', { href: url, download: 'misuri-detect.bat' }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-  };
   showDetector(
     el('p', {}, t('detectManualIntro')),
-    el('button', { class: 'btn primary', id: 'detect-download', onclick: download }, icon('download'), t('detectDownload')),
     el('ol', {},
-      el('li', {}, t('detectStepOpen')),
-      el('li', {}, t('detectStepWarn')),
-      el('li', {}, t('detectStepDone'))),
-    el('details', {},
-      el('summary', {}, t('detectAlt')),
-      el('ol', {},
-        el('li', {}, el('button', { class: 'btn', onclick: () => copy(command) }, t('detectCopy'))),
-        el('li', {}, t('detectStepRun')),
-        el('li', {}, t('detectStepPaste'))),
-      el('details', {}, el('summary', {}, t('detectShowScript')), el('pre', {}, command)),
-      input, error,
-      el('button', {
-        class: 'btn primary',
-        onclick: () => {
-          // A real report is small; anything else pasted here is refused.
-          const report = input.value.length < 20000 ? DETECT.parse(input.value) : null;
-          try {
-            if (!report) throw new Error('not a report');
-            showReport(report);
-          } catch {
-            // This is what Command Prompt prints when given PowerShell lines.
-            error.textContent = t(/is not recognized/i.test(input.value) ? 'detectWrongShell' : 'detectBadPaste');
-          }
-        },
-      }, t('detectRead'))));
-}
-
-/** Shows the result sent by the downloaded detector file. */
-function openDetected(data) {
-  const report = DETECT.decode(data);
-  try {
-    if (!report) throw new Error('not a report');
-    showReport(report);
-  } catch {
-    showDetector(el('p', { class: 'why' }, t('detectFailed')));
-  }
+      el('li', {}, el('button', { class: 'btn primary', onclick: () => copy(command) }, t('detectCopy'))),
+      el('li', {}, t('detectStepRun')),
+      el('li', {}, t('detectStepPaste'))),
+    el('details', {}, el('summary', {}, t('detectShowScript')), el('pre', {}, command)),
+    input, error,
+    el('button', {
+      class: 'btn primary',
+      onclick: () => {
+        // A real report is small; anything else pasted here is refused.
+        const report = input.value.length < 20000 ? DETECT.parse(input.value) : null;
+        try {
+          if (!report) throw new Error('not a report');
+          showReport(report);
+        } catch {
+          // This is what Command Prompt prints when given PowerShell lines.
+          error.textContent = t(/is not recognized/i.test(input.value) ? 'detectWrongShell' : 'detectBadPaste');
+        }
+      },
+    }, t('detectRead')));
 }
 
 $('#detect-btn').addEventListener('click', async () => {
@@ -633,12 +610,6 @@ document.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('hashchange', () => {
-  if (location.hash.startsWith('#detect=')) {
-    const data = location.hash.slice('#detect='.length);
-    history.replaceState(null, '', location.pathname);
-    openDetected(data);
-    return;
-  }
   const shared = fromHash(location.hash);
   if (shared) { build = shared; store.set('build', build); render(); }
 });
@@ -653,4 +624,3 @@ $('#to-top').addEventListener('click', () => window.scrollTo({ top: 0, behavior:
 if (fromHash(location.hash)) store.set('build', build);
 setTheme(store.get('theme', 'dark'));
 applyLanguage(store.get('language', 'en'));
-if (window.MISURI_DETECT) openDetected(window.MISURI_DETECT);

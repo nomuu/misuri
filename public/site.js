@@ -7,13 +7,6 @@
     if (!e.target.closest?.('input, textarea')) e.preventDefault();
   });
 
-  // A detection result arrives after "#". Take it out of the address first, so it
-  // is never recorded by the statistics below or kept in the history.
-  if (location.hash.startsWith('#detect=')) {
-    window.MISURI_DETECT = location.hash.slice('#detect='.length);
-    history.replaceState(null, '', location.pathname);
-  }
-
   // Vercel Web Analytics exists only on the hosted site, not on a local copy.
   const host = location.hostname;
   if (host === 'localhost' || /^[\d.]+$/.test(host) || host.startsWith('[')) return;
