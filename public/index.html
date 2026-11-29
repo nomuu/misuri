@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0f17">
+  <meta name="description" content="Misuri: pick PC parts, check compatibility and estimate gaming performance.">
+  <title>Misuri — PC Builder</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#"><img src="/favicon.svg" alt="" width="40" height="40"><span>Misuri<small data-i18n="home">PC Builder</small></span></a>
+    <div class="nav-tools">
+      <div class="presets" role="group" aria-labelledby="presets-label"><span id="presets-label" data-i18n="presets"></span><div id="presets"></div></div>
+      <div id="actions" class="actions"></div>
+    </div>
+    <div class="top-actions">
+      <button type="button" id="detect-btn" class="btn primary"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span data-i18n="autoDetect">Auto detect my PC</span></button>
+      <button id="prefs-btn" class="icon-btn" aria-label="Settings" aria-expanded="false" aria-controls="prefs">⚙</button>
+    </div>
+    <div id="prefs" hidden></div>
+  </header>
+
+  <main>
+    <h1 class="sr-only" data-i18n="headline">Build your PC</h1>
+    <div class="layout">
+      <section class="col-view">
+        <div class="view-card">
+          <div class="view-head">
+            <h2 data-i18n="systemUnit">Your system unit</h2>
+            <span id="view-status" class="pill"></span>
+            <span id="progress-text" class="count"></span>
+            <div class="view-tools">
+              <button type="button" id="labels-btn" class="chip on" aria-pressed="true" data-i18n="labels">Labels</button>
+              <button type="button" id="reset-view" class="chip" data-i18n="resetView">Reset view</button>
+            </div>
+          </div>
+          <div id="viewer"></div>
+          <p class="view-hint" data-i18n="viewHint"></p>
+        </div>
+      </section>
+      <div class="col-side">
+        <aside id="summary" aria-live="polite"></aside>
+        <div id="saved"></div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-main">
+      <div>
+        <a class="foot-brand" href="#"><img src="/favicon.svg" alt="" width="44" height="44">Misuri</a>
+        <p data-i18n="tagline"></p>
+      </div>
+      <nav>
+        <a href="#" data-i18n="home"></a>
+        <button type="button" id="to-top" data-i18n="backToTop"></button>
+      </nav>
+    </div>
+    <div class="foot-legal">
+      <span>© <span id="year"></span> Misuri</span>
+      <span data-i18n="disclaimer"></span>
+    </div>
+  </footer>
+
+  <dialog id="picker" aria-labelledby="picker-title"></dialog>
+  <dialog id="detector" aria-labelledby="detector-title"></dialog>
+  <div id="toast" role="status" hidden></div>
+  <script src="/i18n.js"></script>
+  <script src="/data.js"></script>
+  <script src="/engine.js"></script>
+  <script src="/detect.js"></script>
+  <script src="/scene.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+# Misuri — PC Builder
+
+Pick PC parts, check whether they fit together, and estimate gaming performance.
+
+## Running it
+
+- **On this computer:** double-click `start.bat`, or run `node server.js`, then open http://localhost:4747
+- **On your phone (same Wi-Fi):** double-click `start-phone.bat` and type the address shown in the window into your phone.
+
+Keep the server window open while using it.
+
+## Publishing
+
+The website is plain HTML, CSS and JavaScript in `public/`. `vercel.json` already points Vercel at that folder, so no build step is needed.
+
+## Features
+
+- 3D system unit that fills up as you choose parts, with labels pointing to each one. Drag to rotate; click a part or label to choose, change or remove it (`public/scene.js`, plain CSS 3D, no library)
+- Compatibility checks: CPU socket, BIOS notes, RAM type and slots, cooler capacity and clearance, case fit, power supply wattage and cables, storage slots
+- Performance tier and estimated FPS for esports, AA and AAA games at 1080p, 1440p and 4K
+- Power estimate, sample builds, saved builds, share link, copy parts list
+- Dark and light theme; English, Filipino, Japanese, Korean and Chinese
+
+## Auto detect
+
+**Auto detect my PC** reads the motherboard, processor, memory, graphics card and drives. It only reads part names and sizes (see `public/detect.ps1`); nothing is uploaded.
+
+- Opened from `start.bat` on the same computer, it works in one click.
+- On a hosted website, or from a phone, the page shows a PowerShell command to run on the Windows PC and a box to paste the result into.
+
+The cooler, power supply and case cannot be detected.
+
+## Adding or editing parts
+
+Edit `public/data.js`, then run `node --test`.
+
+## Accuracy
+
+CPUs and graphics cards use typical reference specifications; card length and power connectors differ between brands. Boards, coolers, memory, drives, power supplies and cases are typical classes, not specific products. FPS figures come from a simple model based on relative scores. They are estimates, not benchmarks. Prices are not included.

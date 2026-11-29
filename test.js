@@ -1,0 +1,124 @@
+'use strict';
+// Checks the parts data, compatibility rules and translations: node --test
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const DATA = require('./public/data.js');
+const ENGINE = require('./public/engine.js');
+const DETECT = require('./public/detect.js');
+
+const read = (name) => fs.readFileSync(path.join(__dirname, 'public', name), 'utf8');
+const { STRINGS } = new Function(`${read('i18n.js')}; return { STRINGS };`)();
+
+const base = DATA.presets.find((p) => p.id === 'mid').build;
+const keys = (changes) => ENGINE.check(ENGINE.resolve({ ...base, ...changes }, DATA))
+  .filter((i) => i.level === 'error').map((i) => i.key);
+
+test('part ids are unique', () => {
+  for (const list of Object.values(DATA.parts)) assert.strictEqual(new Set(list.map((p) => p.id)).size, list.length);
+});
+
+test('sample builds are complete and have no problems or warnings', () => {
+  for (const preset of DATA.presets) {
+    const parts = ENGINE.resolve(preset.build, DATA);
+    assert.deepStrictEqual(ENGINE.missing(parts), [], preset.id);
+    assert.strictEqual(ENGINE.status(parts), 'ok', `${preset.id}: ${JSON.stringify(ENGINE.check(parts))}`);
+  }
+});
+
+test('incompatible combinations are reported', () => {
+  assert.ok(keys({ cpu: 'i5-14600k' }).includes('socket'));
+  assert.ok(keys({ ram: 'd4-16' }).includes('ramBoard'));
+  assert.ok(keys({ board: 'a620m', ram: 'd5-96' }).includes('ramSlots'));
+  assert.ok(keys({ cooler: 'stock', cpu: 'r7-7800x3d' }).includes('noStock'));
+  assert.ok(keys({ case: 'itx' }).includes('boardSize'));
+  assert.ok(keys({ case: 'itx' }).includes('psuForm'));
+  assert.ok(keys({ case: 'itx' }).includes('coolerHeight'));
+  assert.ok(keys({ case: 'matx', gpu: 'rtx5080' }).includes('gpuLength'));
+  assert.ok(keys({ case: 'budget', cooler: 'aio360' }).includes('radiator'));
+  assert.ok(keys({ gpu: 'rtx5090', psu: 'b450' }).includes('psuWeak'));
+  assert.ok(keys({ gpu: 'rx9070xt', psu: 'b450' }).includes('psuCables'));
+  assert.ok(keys({ board: 'a620m', storage: ['nvme1', 'nvme2'] }).includes('m2Slots'));
+});
+
+test('a native 12V-2x6 supply feeds a 16-pin card', () => {
+  assert.ok(!keys({ gpu: 'rtx5080', psu: 'sfx850' }).includes('psuCables'));
+});
+
+test('a CPU without graphics asks for a graphics card', () => {
+  const parts = ENGINE.resolve({ ...base, cpu: 'r5-7500f', gpu: null }, DATA);
+  assert.ok(ENGINE.missing(parts).includes('gpu'));
+  assert.strictEqual(ENGINE.performance(parts), null);
+});
+
+test('faster parts give a higher tier and more FPS', () => {
+  const [low, mid, high] = DATA.presets.map((p) => ENGINE.performance(ENGINE.resolve(p.build, DATA)));
+  assert.deepStrictEqual([low.tier, mid.tier, high.tier], ['low', 'high', 'extreme']);
+  assert.ok(low.effective < mid.effective && mid.effective < high.effective);
+});
+
+test('every part works in at least one build', () => {
+  const errors = (changes) => ENGINE.check(ENGINE.resolve(changes, DATA)).filter((i) => i.level === 'error');
+  for (const cpu of DATA.parts.cpu) {
+    assert.ok(DATA.parts.board.some((b) => b.socket === cpu.socket && !errors({ cpu: cpu.id, board: b.id }).length), cpu.name);
+    assert.strictEqual(ENGINE.resolve({ cpu: cpu.id }, DATA).cpu.name, cpu.name);
+  }
+  for (const gpu of DATA.parts.gpu) assert.deepStrictEqual(errors({ gpu: gpu.id, case: 'full', psu: 'p1600' }), [], gpu.name);
+});
+
+test('chipset support limits are reported', () => {
+  const found = (cpu, board) => ENGINE.check(ENGINE.resolve({ cpu, board }, DATA)).map((i) => i.key);
+  assert.ok(found('i5-11400f', 'b460m').includes('unsupported'));
+  assert.ok(found('r5-2600', 'b550m').includes('unsupported'));
+  assert.ok(found('r5-5600', 'b450m').includes('bios'));
+  assert.ok(found('r5-5600', 'a320m').includes('checkSupport'));
+  assert.ok(found('u5-250kf-plus', 'b860m').includes('noOverclock'));
+  assert.ok(!found('r5-5600', 'b550m').includes('bios'));
+});
+
+test('a detection report is matched to the parts list', () => {
+  const rows = DETECT.match({
+    misuri: 1,
+    board: 'Micro-Star International Co., Ltd. B550M PRO-VDH WIFI (MS-7C95)',
+    cpu: 'AMD Ryzen 7 5700G with Radeon Graphics',
+    gpus: [{ name: 'AMD Radeon(TM) Graphics', vram: 2 }],
+    ram: [{ gb: 8, speed: 2133, type: 26 }, { gb: 8, speed: 2133, type: 26 }],
+    disks: [{ media: 'SSD', gb: 2000, bus: 'NVMe' }],
+  }, DATA);
+  assert.deepStrictEqual(rows.map((r) => r.part?.id), ['r7-5700g', 'b550m', 'd4-16', 'nvme2']);
+});
+
+test('every listed CPU and graphics card can be detected by name', () => {
+  for (const cpu of DATA.parts.cpu) {
+    assert.strictEqual(DETECT.match({ cpu: cpu.name }, DATA)[0].part?.id, cpu.id, cpu.name);
+  }
+  // Windows reports the chip, not the board partner model.
+  for (const gpu of DATA.parts.gpu.filter((p) => !p.variant)) {
+    const [row] = DETECT.match({ gpus: { name: gpu.name, vram: gpu.vram } }, DATA);
+    assert.strictEqual(row?.part?.id, gpu.id, gpu.name);
+  }
+});
+
+test('Windows style names are understood', () => {
+  const one = (report) => DETECT.match(report, DATA)[0]?.part?.id;
+  assert.strictEqual(one({ cpu: '12th Gen Intel(R) Core(TM) i5-12400F' }), 'i5-12400f');
+  assert.strictEqual(one({ cpu: 'Intel(R) Core(TM) Ultra 7 265K' }), 'u7-265k');
+  assert.strictEqual(one({ gpus: [{ name: 'Intel(R) Arc(TM) B580 Graphics', vram: 12 }] }), 'b580');
+  assert.strictEqual(one({ gpus: [{ name: 'NVIDIA GeForce RTX 4060 Laptop GPU', vram: 8 }] }), undefined);
+  assert.strictEqual(one({ board: 'ASUSTeK COMPUTER INC. PRIME B760M-A D4' }), 'b760m');
+  assert.strictEqual(one({ board: 'Gigabyte Technology Co., Ltd. B650I AORUS ULTRA' }), 'b650i');
+  assert.strictEqual(DETECT.parse('hello'), null);
+});
+
+test('every translation exists in five languages', () => {
+  for (const [key, values] of Object.entries(STRINGS)) {
+    assert.strictEqual(values.length, 5, key);
+    assert.ok(values.every(Boolean), key);
+  }
+  const needed = [...read('engine.js').matchAll(/add\((?:'\w+'|[^,]+\?[^,]+), '(\w+)'/g)].map((m) => `msg_${m[1]}`);
+  for (const m of read('app.js').matchAll(/\bt\('(\w+)'/g)) needed.push(m[1]);
+  for (const m of read('index.html').matchAll(/data-i18n="(\w+)"/g)) needed.push(m[1]);
+  needed.push('msg_stockOk', 'msg_needCooler', 'msg_bios', 'msg_gen4Slow', 'msg_unsupported', 'msg_checkSupport');
+  for (const key of needed) assert.ok(STRINGS[key], `missing ${key}`);
+});
