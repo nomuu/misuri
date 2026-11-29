@@ -89,6 +89,7 @@ const ICONS = {
   storage: 'M4 5h16v14H4zM4 14h16M8 17h.01M12 17h.01',
   psu: 'M3 6h18v12H3zM9 12a3.500 3.500 0 1 0 .01 0M16 10h2M16 14h2',
   case: 'M7 3h10v18H7zM10 7h4M12 17h.01',
+  download: 'M12 4v11M7.500 11l4.500 4.500L16.500 11M5 20h14',
 };
 function icon(category) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -318,7 +319,94 @@ function renderSummary(parts, issues) {
   }
   const perfCard = el('section', { class: 'card' }, el('h2', {}, t('perfTitle')), perfBody);
 
-  $('#summary').replaceChildren(statusCard, perfCard, powerCard);
+  const download = el('button', { class: 'btn primary download', id: 'pdf-btn', onclick: downloadPdf },
+    icon('download'), t('pdfButton'));
+  $('#summary').replaceChildren(download, statusCard, perfCard, powerCard);
+}
+
+/* ---------- PDF build sheet ---------- */
+const SITE = 'https://misuri-three.vercel.app';
+
+/** Everything printed on the sheet, in the current language. */
+function reportModel(logo) {
+  const parts = ENGINE.resolve(build, DATA);
+  const issues = ENGINE.check(parts);
+  const state = ENGINE.status(parts, issues);
+  const missing = ENGINE.missing(parts);
+  const { draw, recommended } = ENGINE.power(parts);
+  const perf = ENGINE.performance(parts);
+  const rank = { error: 0, warn: 1, info: 2 };
+
+  let performance = { heading: t('perfTitle') };
+  if (!perf) performance.message = t('perfEmpty');
+  else if (state === 'errors') performance.message = t('perfBlocked');
+  else {
+    performance = {
+      ...performance,
+      tier: t(`tier_${perf.tier}`),
+      note: perf.integrated ? t('integrated') : t(`balance_${perf.balance}`),
+      columns: perf.table.map((r) => r.id),
+      rows: perf.table[0].rows.map((row, i) => ({
+        name: t(`game_${row.id}`),
+        games: row.games,
+        cells: perf.table.map(({ rows }) => ({ fps: `${rows[i].low}–${rows[i].high} FPS`, verdict: t(`verdict_${rows[i].verdict}`), level: rows[i].verdict })),
+      })),
+      footnote: t('perfNote'),
+    };
+  }
+
+  const power = draw ? [t('powerDraw', { w: draw }), t('powerRec', { w: recommended })] : [t('powerEmpty')];
+  if (draw && parts.psu) power.push(t('pdfPsuLoad', { draw, watts: parts.psu.watts, load: Math.round((draw / parts.psu.watts) * 100) }));
+
+  return {
+    logo,
+    title: t('pdfTitle'),
+    date: new Date().toLocaleDateString(document.documentElement.lang, { year: 'numeric', month: 'long', day: 'numeric' }),
+    site: SITE,
+    siteName: SITE.replace('https://', ''),
+    promo: t('pdfPromo'),
+    disclaimer: t('disclaimer'),
+    status: { level: state, text: t(`status_${state}`), note: missing.length ? t('stillNeeded', { list: missing.map((c) => t(`cat_${c}`)).join(', ') }) : '' },
+    parts: {
+      heading: t('pdfParts'),
+      headings: [t('pdfType'), t('pdfPart'), t('pdfPrice')],
+      rows: CATEGORIES.flatMap((c) => {
+        const chosen = chosenIn(c, parts);
+        const type = t(`cat_${c}`);
+        if (!chosen.length) return [{ type, name: t(isOptional(c, parts) ? 'optional' : 'notChosen'), specs: '' }];
+        return chosen.map((p) => ({ type, name: p.name, specs: specs(c, p).filter(Boolean).join(' · ') }));
+      }),
+      total: t('pdfTotal'),
+    },
+    checks: {
+      heading: t('pdfChecks'),
+      empty: t('noIssues'),
+      rows: [...issues].sort((a, b) => rank[a.level] - rank[b.level])
+        .map((i) => ({ level: i.level, label: t(`level_${i.level}`), text: t(`msg_${i.key}`, i.vars) })),
+    },
+    performance,
+    power: { heading: t('powerTitle'), lines: power },
+    link: { label: t('pdfOpen'), url: `${SITE}/${toHash(build)}` },
+  };
+}
+
+async function downloadPdf() {
+  if (isEmpty(build)) { toast(t('nothingYet')); return; }
+  try {
+    const logo = new Image();
+    logo.src = '/favicon.svg';
+    await logo.decode().catch(() => {});
+    const file = REPORT.create(reportModel(logo.naturalWidth ? logo : null));
+    const url = URL.createObjectURL(new Blob([file], { type: 'application/pdf' }));
+    const now = new Date();
+    const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+    el('a', { href: url, download: `misuri-pc-build-${day}.pdf` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    toast(t('pdfDone'));
+  } catch (err) {
+    console.error(err);
+    toast(t('pdfFailed'));
+  }
 }
 
 /* ---------- Actions and saved builds ---------- */
@@ -342,7 +430,7 @@ function listText(parts) {
 
 function renderActions(parts) {
   const needParts = (run) => () => (isEmpty(build) ? toast(t('nothingYet')) : run());
-  const saved = store.get('saved', []);
+  const saved = [].concat(store.get('saved', [])).filter((entry) => entry && typeof entry === 'object' && entry.build);
   $('#actions').replaceChildren(
     el('button', {
       class: 'btn primary',
@@ -449,9 +537,14 @@ async function showManual() {
     el('button', {
       class: 'btn primary',
       onclick: () => {
-        const report = DETECT.parse(input.value);
-        if (report) showReport(report);
-        else error.textContent = t('detectBadPaste');
+        // A real report is small; anything else pasted here is refused.
+        const report = input.value.length < 20000 ? DETECT.parse(input.value) : null;
+        try {
+          if (!report) throw new Error('not a report');
+          showReport(report);
+        } catch {
+          error.textContent = t('detectBadPaste');
+        }
       },
     }, t('detectRead')));
 }

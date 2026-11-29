@@ -7,6 +7,7 @@ const path = require('path');
 const DATA = require('./public/data.js');
 const ENGINE = require('./public/engine.js');
 const DETECT = require('./public/detect.js');
+const REPORT = require('./public/report.js');
 
 const read = (name) => fs.readFileSync(path.join(__dirname, 'public', name), 'utf8');
 const { STRINGS } = new Function(`${read('i18n.js')}; return { STRINGS };`)();
@@ -109,6 +110,26 @@ test('Windows style names are understood', () => {
   assert.strictEqual(one({ board: 'ASUSTeK COMPUTER INC. PRIME B760M-A D4' }), 'b760m');
   assert.strictEqual(one({ board: 'Gigabyte Technology Co., Ltd. B650I AORUS ULTRA' }), 'b650i');
   assert.strictEqual(DETECT.parse('hello'), null);
+});
+
+test('the PDF file is well formed', () => {
+  const page = { jpeg: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9), width: 1, height: 1, links: [{ x: 1, y: 2, w: 3, h: 4, url: 'https://example.com/a(b)' }] };
+  const file = Buffer.from(REPORT.buildPdf([page, page])).toString('latin1');
+  assert.ok(file.startsWith('%PDF-1.4') && file.endsWith('%%EOF\n'));
+  assert.ok(file.includes('/Count 2') && file.includes('a\\(b\\)'));
+  // Every entry of the cross-reference table must point at its object.
+  const start = Number(file.match(/startxref\n(\d+)/)[1]);
+  const entries = [...file.slice(start).matchAll(/(\d{10}) 00000 n/g)].map((m) => Number(m[1]));
+  entries.forEach((offset, i) => assert.ok(file.startsWith(`${i + 1} 0 obj`, offset), `object ${i + 1}`));
+});
+
+test('the page works under its content security policy', () => {
+  const policy = require('./vercel.json').headers[0].headers.find((h) => h.key === 'Content-Security-Policy').value;
+  assert.ok(policy.includes("script-src 'self';") && !policy.includes('unsafe'));
+  assert.ok(!/<script(?![^>]*\ssrc=)|<style|\son\w+=|\sstyle=/.test(read('index.html')), 'no inline code in the page');
+  for (const name of fs.readdirSync(path.join(__dirname, 'public')).filter((n) => n.endsWith('.js'))) {
+    assert.ok(!/innerHTML|insertAdjacentHTML|\beval\(|document\.write/.test(read(name)), name);
+  }
 });
 
 test('every translation exists in five languages', () => {

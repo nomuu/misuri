@@ -41,11 +41,17 @@ function detect(req, res) {
   });
 }
 
+// The same security headers the hosted site sends, so problems show up locally too.
+const HEADERS = Object.fromEntries(require('./vercel.json').headers[0].headers.map((h) => [h.key, h.value]));
+
 const server = http.createServer((req, res) => {
+  for (const [key, value] of Object.entries(HEADERS)) res.setHeader(key, value);
   const fail = (status) => { res.writeHead(status); res.end(); };
   if (req.method !== 'GET' && req.method !== 'HEAD') return fail(405);
   let name;
   try { name = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { return fail(400); }
+  // A null byte makes the file functions throw, which would stop the server.
+  if (name.includes('\0')) return fail(400);
   if (name === '/api/detect') return detect(req, res);
   const file = path.join(PUBLIC, name === '/' ? 'index.html' : name);
   if (!file.startsWith(PUBLIC + path.sep)) return fail(404);

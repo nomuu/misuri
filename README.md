@@ -30,6 +30,14 @@ The website is plain HTML, CSS and JavaScript in `public/`. `vercel.json` alread
 
 The cooler, power supply and case cannot be detected.
 
+## PDF build sheet
+
+**Download this setup (PDF)** saves the parts, specifications, compatibility notes, estimated FPS and power, with blank price lines for a store to fill in. It is created in the browser; nothing is uploaded.
+
+## Security
+
+`vercel.json` sets a strict Content Security Policy and other protective headers, and the local server sends the same ones. The page has no accounts, database or third-party code. Right-click is turned off, which discourages casual copying only. Visitor statistics use Vercel Web Analytics on the hosted site.
+
 ## Adding or editing parts
 
 Edit `public/data.js`, then run `node --test`.
