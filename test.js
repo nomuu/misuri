@@ -112,6 +112,16 @@ test('Windows style names are understood', () => {
   assert.strictEqual(DETECT.parse('hello'), null);
 });
 
+test('the detector file runs in Command Prompt and returns to the website', () => {
+  const file = DETECT.launcher(read('detect.ps1'), 'https://example.com');
+  assert.ok(file.startsWith('<# :\r\n@echo off\r\n') && file.includes('exit /b\r\n#>\r\n$result = & {'));
+  assert.ok(file.includes('Start-Process "https://example.com/#detect=$data"'));
+  assert.ok(!/[^\r]\n/.test(file), 'Windows line endings only');
+  const report = { misuri: 1, cpu: 'AMD Ryzen 7 5700G', board: 'Gigab\u00fdte B550M' };
+  assert.deepStrictEqual(DETECT.decode(Buffer.from(JSON.stringify(report)).toString('base64url')), report);
+  assert.strictEqual(DETECT.decode('not*valid'), null);
+});
+
 test('the PDF file is well formed', () => {
   const page = { jpeg: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9), width: 1, height: 1, links: [{ x: 1, y: 2, w: 3, h: 4, url: 'https://example.com/a(b)' }] };
   const file = Buffer.from(REPORT.buildPdf([page, page])).toString('latin1');

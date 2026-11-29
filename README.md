@@ -26,7 +26,7 @@ The website is plain HTML, CSS and JavaScript in `public/`. `vercel.json` alread
 **Auto detect my PC** reads the motherboard, processor, memory, graphics card and drives. It only reads part names and sizes (see `public/detect.ps1`); nothing is uploaded.
 
 - Opened from `start.bat` on the same computer, it works in one click.
-- On a hosted website, or from a phone, the page shows a PowerShell command to run on the Windows PC and a box to paste the result into.
+- On a hosted website, the page offers `misuri-detect.bat`. Double-clicking it reads the parts and opens the website with the result. A PowerShell command with a paste box is available as an alternative.
 
 The cooler, power supply and case cannot be detected.
 
