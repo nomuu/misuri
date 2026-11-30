@@ -74,8 +74,29 @@ h2 { margin: 0 0 6px; font-size: 16px; }
 .saved-row .btn { padding: 5px 10px; font-size: 12px; }
 
 /* The chosen part, shown at the top of its picker */
-.current { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex: none; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
-.current > div { min-width: 0; }
+.current { flex: none; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.current-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.current-head > div { min-width: 0; }
+.price-form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--line); }
+.field { display: block; min-width: 0; }
+.field > span { display: block; margin-bottom: 2px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.field input { width: 100%; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 13px; }
+.field.link, .price-form .why, .open-source { grid-column: 1 / -1; }
+.price-form .why { margin: 0; }
+.price-form .why:empty, .open-source:empty { display: none; }
+.source { color: var(--accent-2); font-size: 12px; overflow-wrap: anywhere; }
+.source:hover { text-decoration: underline; }
+.cost-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.cost select { padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; font-size: 13px; }
+.cost ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.cost li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.cost-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cost li button { padding: 0; border: 0; background: none; text-align: right; font-size: 13px; }
+.cost-value { font-weight: 700; }
+.add-price { color: var(--accent); font-weight: 600; }
+.cost li .source { grid-column: 1 / -1; font-size: 11px; }
+.cost-total { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; }
+.cost-total b { font-size: 19px; color: var(--ok); }
 .current b { display: block; }
 .current-title { display: block; color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .btn.danger { flex: none; padding: 6px 12px; font-size: 13px; color: var(--bad); }
@@ -202,6 +223,7 @@ dialog summary { cursor: pointer; margin-bottom: 8px; }
 .viewport.dragging { cursor: grabbing; }
 /* Nothing inside the model should start a text selection or a native image drag. */
 .scene svg { display: block; overflow: visible; }
+.scene svg.circuit { overflow: hidden; }
 
 /* ---------- Case ---------- */
 .shell .shadow { background: radial-gradient(closest-side, #000c, #0007 45%, transparent); pointer-events: none; }
@@ -318,7 +340,8 @@ dialog summary { cursor: pointer; margin-bottom: 8px; }
 .pump-ring { position: absolute; inset: 8px; border-radius: 50%; border: 3px solid #4b557f; }
 .pump-logo { color: #e5eaff; font-size: 17px; font-weight: 900; }
 .powered .pump-ring { border-color: #22d3ee #a855f7 #22d3ee #a855f7; box-shadow: 0 0 12px #22d3ee, inset 0 0 10px #8b5cf6; animation: spin 5s linear infinite; }
-.obj .hose { background: linear-gradient(#0b0d16, #6b769c 36%, #1a1f33 62%, #05060b); border-radius: 5px; }
+.obj .cable.hose { background: linear-gradient(#0b0d16, #6b769c 36%, #1a1f33 62%, #05060b); border-radius: 5px; }
+.hoses { pointer-events: none; }
 
 /* ---------- Memory ---------- */
 .obj .ram-board .face { background: #0f4a3c; }
@@ -383,8 +406,12 @@ dialog summary { cursor: pointer; margin-bottom: 8px; }
 .psu-badge.platinum, .psu-badge.titanium { background: #7d8aa5; }
 .cables { pointer-events: none; }
 .obj.cables .cable { background: linear-gradient(#0a0c14, #3a415c 45%, #0a0c14); border-radius: 3px; }
-.powered .obj.cables .c1 { background: linear-gradient(#3b0f6b, #a855f7 45%, #3b0f6b); }
-.exploded .obj.cables { display: none; }
+/* Sleeved power cables, red SATA data and black-and-yellow SATA power. */
+.obj.cables .cable.main { background: repeating-linear-gradient(#171a2a 0 1.5px, #6d28d9 1.5px 3px); }
+.obj.cables .cable.pcie { background: linear-gradient(#3b0f6b, #a855f7 45%, #3b0f6b); }
+.obj.cables .cable.sata-data { background: linear-gradient(#7f1d1d, #f87171 45%, #7f1d1d); }
+.obj.cables .cable.sata-power { background: linear-gradient(#05060b, #3a415c 30%, #eab308 45% 58%, #1a1f33 72%, #05060b); }
+.exploded .obj.cables, .exploded .obj.hoses { display: none; }
 
 /* ---------- Part states: chosen, highlighted, warning, problem, empty ---------- */
 .obj.hot .block .front, .obj.hot .fin, .obj.hot .puck { box-shadow: 0 0 12px #a78bfa, inset 0 0 0 2px #ddd6fe; }
@@ -484,7 +511,7 @@ dialog summary { cursor: pointer; margin-bottom: 8px; }
 .part-tabs button:hover { border-color: var(--accent); color: var(--text); }
 .part-tabs button.on { border-color: transparent; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
 .part-tabs svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.current-list { display: flex; flex-direction: column; gap: 6px; flex: none; max-height: 26vh; overflow: auto; }
+.current-list { display: flex; flex-direction: column; gap: 6px; flex: none; max-height: 44vh; overflow: auto; }
 .current-list:empty { display: none; }
 #picker .options { min-height: 120px; }
 .option.chosen { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
@@ -493,7 +520,8 @@ body.picking #toast { left: 34%; }
 /* Narrow screens: the panel rises from the bottom, below the part. */
 @media (max-width: 960px) {
   #picker { top: auto; left: 0; width: 100%; height: 52vh; height: 52dvh; padding: 10px 12px; border-left: 0; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -14px 40px #0008; animation-name: slide-up; }
-  .current-list { max-height: 11vh; }
+  .current-list { max-height: none; overflow: visible; }
+  .price-form { margin-top: 5px; padding-top: 5px; }
   .current { padding: 6px 10px; }
   .current .muted, .current-title, .showcase-name { display: none; }
   #picker[open] { gap: 7px; }
@@ -511,3 +539,7 @@ body.picking #toast { left: 34%; }
 }
 @keyframes slide-up { from { transform: translateY(104%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { #picker { animation: none; } .showcase.moving { transition: none; } }
+
+#picker { overflow-y: auto; }
+#picker .options { flex: 1 0 220px; }
+@media (max-width: 960px) { #picker .options { flex-basis: 160px; } }

@@ -180,14 +180,85 @@ const focusPart = (category) => $(`.tag[data-cat="${category}"]`)?.focus({ preve
 let refreshPicker = null;
 let pickerCategory = null;
 
-/** What is chosen now, each with a button to take it out of the build. */
+/* ---------- Prices the visitor types in ---------- */
+// One entry per part, kept on this device: { id: { min, max, link } }.
+const prices = { ...store.get('prices', {}) };
+let currency = store.get('currency', 'PHP');
+const priceOf = (id) => PRICES.entry(prices[id]);
+const money = (value) => PRICES.money(value, currency, document.documentElement.lang);
+const priceText = (price) => (price.min == null ? '' : price.max == null ? money(price.min) : `${money(price.min)} – ${money(price.max)}`);
+const siteName = (address) => new URL(address).hostname.replace(/^www\./, '');
+const sourceLink = (address, text) => el('a', { class: 'source', href: address, target: '_blank', rel: 'noopener noreferrer', title: address }, text);
+
+/** The price, optional upper price and source of one part. */
+function priceForm(p) {
+  const saved = priceOf(p.id);
+  const note = el('p', { class: 'why', role: 'alert' });
+  const open = el('span', { class: 'open-source' });
+  const showLink = (address) => open.replaceChildren(...(address ? [sourceLink(address, `${t('openSource')} ${siteName(address)} ↗`)] : []));
+  const field = (key, label, extra) => el('label', { class: `field ${key}` }, el('span', {}, label), el('input', {
+    value: saved[key] ?? '', 'data-price': `${p.id}.${key}`, ...extra,
+    onchange: (e) => {
+      const raw = { ...prices[p.id], [key]: e.target.value.trim() };
+      note.textContent = '';
+      if (key === 'link') {
+        const address = PRICES.link(raw.link);
+        if (raw.link && !address) note.textContent = t('badLink');
+        else e.target.value = address;
+        showLink(address);
+        raw.link = address;
+      }
+      prices[p.id] = raw;
+      store.set('prices', prices);
+      // Only the totals change; rebuilding the panel would lose the typing position.
+      const parts = ENGINE.resolve(build, DATA);
+      renderSummary(parts, ENGINE.check(parts));
+      renderActions(parts);
+    },
+  }));
+  showLink(saved.link);
+  return el('div', { class: 'price-form' },
+    field('min', `${t('price')} (${currency})`, { type: 'number', min: 0, step: 'any', inputMode: 'decimal', placeholder: '0' }),
+    field('max', t('priceTo'), { type: 'number', min: 0, step: 'any', inputMode: 'decimal', placeholder: t('optionalShort') }),
+    field('link', t('priceLink'), { type: 'text', inputMode: 'url', maxLength: 600, placeholder: 'https://' }),
+    note, open);
+}
+
+/** What is chosen now, with its price and a button to take it out of the build. */
 function currentParts(category) {
-  return chosenIn(category, ENGINE.resolve(build, DATA)).map((p, index) => el('div', { class: 'current' },
-    el('div', {}, el('span', { class: 'current-title' }, t('selected')), el('b', {}, p.name), specLine(category, p)),
-    el('button', {
-      class: 'btn danger', 'aria-label': `${t('remove')}: ${p.name}`,
-      onclick: () => update({ ...build, [category]: category === 'storage' ? build.storage.filter((_, i) => i !== index) : null }),
-    }, t('remove'))));
+  const chosen = chosenIn(category, ENGINE.resolve(build, DATA));
+  return chosen.map((p, index) => el('div', { class: 'current' },
+    el('div', { class: 'current-head' },
+      el('div', {}, el('span', { class: 'current-title' }, t('selected')), el('b', {}, p.name), specLine(category, p)),
+      el('button', {
+        class: 'btn danger', 'aria-label': `${t('remove')}: ${p.name}`,
+        onclick: () => update({ ...build, [category]: category === 'storage' ? build.storage.filter((_, i) => i !== index) : null }),
+      }, t('remove'))),
+    // Two identical drives share one price, so ask only once.
+    chosen.findIndex((other) => other.id === p.id) === index ? priceForm(p) : null));
+}
+
+/** Total of the typed prices, with a line for every chosen part. */
+function costCard(parts) {
+  const rows = CATEGORIES.flatMap((c) => chosenIn(c, parts).map((p) => ({ c, p, price: priceOf(p.id) })));
+  const total = PRICES.estimate(rows.map((r) => r.p.id), prices);
+  const choose = el('select', {
+    'aria-label': t('currency'),
+    onchange: (e) => { currency = e.target.value; store.set('currency', currency); render(); },
+  }, PRICES.CURRENCIES.map((code) => el('option', { value: code, selected: code === currency }, code)));
+  return el('section', { class: 'card cost' },
+    el('div', { class: 'cost-head' }, el('h2', {}, t('costTitle')), choose),
+    rows.length ? [
+      el('ul', {}, rows.map(({ c, p, price }) => el('li', {},
+        el('span', { class: 'cost-name', title: p.name }, p.name),
+        price.min == null
+          ? el('button', { class: 'add-price', onclick: () => openPicker(c) }, t('addPrice'))
+          : el('button', { class: 'cost-value', title: t('change'), onclick: () => openPicker(c) }, priceText(price)),
+        price.link ? sourceLink(price.link, `${siteName(price.link)} ↗`) : null))),
+      total.priced ? el('div', { class: 'cost-total' }, el('span', {}, t('costTotal')),
+        el('b', {}, priceText({ min: total.low, max: total.high === total.low ? null : total.high }))) : null,
+      el('p', { class: 'muted small' }, `${t('costCount', { n: total.priced, total: total.total })} ${t('costNote')}`),
+    ] : el('p', { class: 'muted' }, t('nothingYet')));
 }
 
 /** The part of the 3D stage that the panel does not cover. */
@@ -373,7 +444,7 @@ function renderSummary(parts, issues) {
 
   const download = el('button', { class: 'btn primary download', id: 'pdf-btn', onclick: downloadPdf },
     icon('download'), t('pdfButton'));
-  $('#summary').replaceChildren(download, statusCard, perfCard, powerCard);
+  $('#summary').replaceChildren(download, statusCard, costCard(parts), perfCard, powerCard);
 }
 
 /* ---------- PDF build sheet ---------- */
@@ -389,6 +460,7 @@ function reportModel(logo) {
   const perf = ENGINE.performance(parts);
   const rank = { error: 0, warn: 1, info: 2 };
 
+  const total = PRICES.estimate(CATEGORIES.flatMap((c) => chosenIn(c, parts).map((p) => p.id)), prices);
   let performance = { heading: t('perfTitle') };
   if (!perf) performance.message = t('perfEmpty');
   else if (state === 'errors') performance.message = t('perfBlocked');
@@ -426,9 +498,18 @@ function reportModel(logo) {
         const chosen = chosenIn(c, parts);
         const type = t(`cat_${c}`);
         if (!chosen.length) return [{ type, name: t(isOptional(c, parts) ? 'optional' : 'notChosen'), specs: '' }];
-        return chosen.map((p) => ({ type, name: p.name, specs: specs(c, p).filter(Boolean).join(' · ') }));
+        return chosen.map((p) => {
+          const price = priceOf(p.id);
+          return {
+            type, name: p.name, specs: specs(c, p).filter(Boolean).join(' · '),
+            price: price.min == null ? null : price.max == null ? [money(price.min)] : [money(price.min), `– ${money(price.max)}`],
+            source: price.link ? { label: `${t('source')}: ${price.link.replace(/^https?:\/\/(www\.)?/, '')}`, url: price.link } : null,
+          };
+        });
       }),
       total: t('pdfTotal'),
+      totalPrice: !total.priced ? null : total.high === total.low ? [money(total.low)] : [money(total.low), `– ${money(total.high)}`],
+      priceNote: total.priced ? `${t('pdfPriceNote')} ${t('costCount', { n: total.priced, total: total.total })}` : '',
     },
     checks: {
       heading: t('pdfChecks'),
@@ -475,7 +556,10 @@ async function copy(text) {
 }
 
 function listText(parts) {
-  const lines = CATEGORIES.flatMap((c) => [].concat(parts[c] || []).map((p) => `${t(`cat_${c}`)}: ${p.name}`));
+  const chosen = CATEGORIES.flatMap((c) => chosenIn(c, parts).map((p) => ({ c, p, price: priceOf(p.id) })));
+  const lines = chosen.map(({ c, p, price }) => [`${t(`cat_${c}`)}: ${p.name}`, priceText(price), price.link].filter(Boolean).join(' — '));
+  const total = PRICES.estimate(chosen.map((r) => r.p.id), prices);
+  if (total.priced) lines.push('', `${t('costTotal')}: ${priceText({ min: total.low, max: total.high === total.low ? null : total.high })} (${t('costCount', { n: total.priced, total: total.total })})`);
   const issues = ENGINE.check(parts);
   return ['Misuri PC build', ...lines, '', t(`status_${ENGINE.status(parts, issues)}`), location.origin + location.pathname + toHash(build)].join('\n');
 }

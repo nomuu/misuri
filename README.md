@@ -32,6 +32,10 @@ The website is plain HTML, CSS and JavaScript in `public/`. `vercel.json` alread
 
 The cooler, power supply and case cannot be detected.
 
+## Prices
+
+Each chosen part can have a price (or a price range) and a link to where it was seen. The totals appear in **Estimated cost**, in the copied list and on the PDF, with clickable sources. Prices are typed by the visitor and stay on their device; share links do not include them.
+
 ## PDF build sheet
 
 **Download this setup (PDF)** saves the parts, specifications, compatibility notes, estimated FPS and power, with blank price lines for a store to fill in. It is created in the browser; nothing is uploaded.

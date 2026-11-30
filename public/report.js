@@ -180,7 +180,7 @@
 
     // Parts, with room for the store to write prices
     const [typeHeading, partHeading, priceHeading] = model.parts.headings;
-    const columns = { type: left, part: left + 112, price: right - 92 };
+    const columns = { type: left, part: left + 112, price: right - 112 };
     heading(model.parts.heading, 60);
     write([typeHeading], columns.type, y, 8.5, { weight: 700, color: GREY });
     write([partHeading], columns.part, y, 8.5, { weight: 700, color: GREY });
@@ -190,21 +190,49 @@
       const type = measure(row.type, 102, 9, 700);
       const name = measure(row.name, columns.price - columns.part - 12, 10.5, 700);
       const specs = row.specs ? measure(row.specs, columns.price - columns.part - 12, 8.5) : [];
-      const height = Math.max(type.length * 12.4, name.length * 14.5 + specs.length * 11.7) + 4;
+      const sourceSpace = columns.price - columns.part - 12;
+      let source = row.source?.label || '';
+      if (source) {
+        // A long address is shortened on paper; the link still opens it in full.
+        font(8.5);
+        if (ctx.measureText(source).width > sourceSpace) {
+          while (source.length > 1 && ctx.measureText(`${source}…`).width > sourceSpace) source = source.slice(0, -1);
+          source += '…';
+        }
+      }
+      const height = Math.max(type.length * 12.4, name.length * 14.5 + specs.length * 11.7 + (source ? 12 : 0), (row.price?.length || 0) * 13.5) + 4;
       room(height);
       write(type, columns.type, y + 2, 9, { weight: 700, color: GREY });
       const used = write(name, columns.part, y, 10.5, { weight: 700 });
-      write(specs, columns.part, y + used + 1, 8.5, { color: GREY });
-      ctx.fillStyle = '#9aa0b8';
-      ctx.fillRect(columns.price + 8, y + 15, 84, 0.7);
+      const specsHeight = write(specs, columns.part, y + used + 1, 8.5, { color: GREY });
+      if (source) {
+        const top = y + used + 1 + specsHeight;
+        write([source], columns.part, top, 8.5, { color: '#2563eb' });
+        links.push({ x: columns.part, y: top, w: sourceSpace, h: 12, url: row.source.url });
+      }
+      if (row.price) write(row.price, right, y, 9.5, { weight: 700, align: 'right' });
+      else {
+        // Left blank for the store to fill in.
+        ctx.fillStyle = '#9aa0b8';
+        ctx.fillRect(right - 84, y + 15, 84, 0.7);
+      }
       y += height;
       rule(y - 3);
     }
-    room(26);
+    const sum = model.parts.totalPrice;
+    room(sum ? 12 + sum.length * 15 : 26);
     write([model.parts.total], columns.price - 4, y + 4, 11, { weight: 800, align: 'right' });
-    ctx.fillStyle = INK;
-    ctx.fillRect(columns.price + 8, y + 18, 84, 1);
-    y += 24;
+    if (sum) y += Math.max(24, write(sum, right, y + 4, 11, { weight: 800, color: '#6d28d9', align: 'right' }) + 9);
+    else {
+      ctx.fillStyle = INK;
+      ctx.fillRect(right - 84, y + 18, 84, 1);
+      y += 24;
+    }
+    if (model.parts.priceNote) {
+      const note = measure(model.parts.priceNote, wide, 8);
+      room(note.length * 11);
+      y += write(note, left, y, 8, { color: GREY });
+    }
 
     // Problems and notes
     heading(model.checks.heading);

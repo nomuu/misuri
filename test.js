@@ -8,6 +8,8 @@ const DATA = require('./public/data.js');
 const ENGINE = require('./public/engine.js');
 const DETECT = require('./public/detect.js');
 const REPORT = require('./public/report.js');
+const ROUTER = require('./public/router.js');
+const PRICES = require('./public/prices.js');
 
 const read = (name) => fs.readFileSync(path.join(__dirname, 'public', name), 'utf8');
 const { STRINGS } = new Function(`${read('i18n.js')}; return { STRINGS };`)();
@@ -110,6 +112,29 @@ test('Windows style names are understood', () => {
   assert.strictEqual(one({ board: 'ASUSTeK COMPUTER INC. PRIME B760M-A D4' }), 'b760m');
   assert.strictEqual(one({ board: 'Gigabyte Technology Co., Ltd. B650I AORUS ULTRA' }), 'b650i');
   assert.strictEqual(DETECT.parse('hello'), null);
+});
+
+test('cables go around parts instead of through them', () => {
+  const bounds = { min: [0, 0, 0], max: [200, 200, 80] };
+  // A wall across the middle with a gap at the top.
+  const obstacles = [{ min: [90, 50, 0], max: [110, 200, 80] }, { min: [30, 90, 0], max: [60, 130, 50] }];
+  const path = ROUTER.route({ from: [10, 150, 20], to: [190, 150, 20], obstacles, bounds, margin: 5, hug: 0.5 });
+  assert.ok(path && path.length > 2);
+  for (let i = 1; i < path.length; i++) assert.ok(ROUTER.clear(path[i - 1], path[i], obstacles, 3), `segment ${i}`);
+  assert.ok(Math.min(...path.map((p) => p[1])) < 50, 'it uses the gap');
+  const sealed = [{ min: [90, -10, -10], max: [110, 210, 90] }];
+  assert.strictEqual(ROUTER.route({ from: [10, 100, 20], to: [190, 100, 20], obstacles: sealed, bounds }), null);
+});
+
+test('typed prices are cleaned and added up', () => {
+  assert.deepStrictEqual(PRICES.entry({ min: '14000', max: '12000', link: 'shopee.ph/item?a=1' }), { min: 12000, max: 14000, link: 'https://shopee.ph/item?a=1' });
+  assert.deepStrictEqual(PRICES.entry({ min: '', max: '500' }), { min: 500, max: null, link: '' });
+  assert.deepStrictEqual(PRICES.entry({ min: '-3', max: 'abc' }), { min: null, max: null, link: '' });
+  for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'file:///c:/x', 'https://user@evil.com', 'not a link', 'localhost']) {
+    assert.strictEqual(PRICES.link(bad), '', bad);
+  }
+  const total = PRICES.estimate(['a', 'b', 'b', 'c'], { a: { min: 100.1 }, b: { min: 50, max: 70 } });
+  assert.deepStrictEqual(total, { low: 200.1, high: 240.1, priced: 3, total: 4 });
 });
 
 test('the PDF file is well formed', () => {

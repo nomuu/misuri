@@ -116,11 +116,14 @@
   function circuitArt(w, h) {
     const svg = shape('svg', { viewBox: `0 0 ${w} ${h}`, width: w, height: h, class: 'circuit' });
     for (let i = 0; i < 16; i++) {
-      const x = (w * ((i * 37) % 91)) / 100 + 8;
-      const y = (h * ((i * 53) % 87)) / 100 + 10;
-      const run = 18 + ((i * 29) % 60);
+      const x = 10 + ((w - 60) * ((i * 37) % 91)) / 100;
+      const y = 26 + ((h - 56) * ((i * 53) % 87)) / 100;
+      // Each bundle ends inside the board, with room for its bend.
+      const room = w - 12 - x - 12;
+      const run = Math.max(6, Math.min(18 + ((i * 29) % 60), room * 0.6));
+      const tail = Math.max(0, Math.min(run / 2, room - run));
       const dir = i % 2 ? 1 : -1;
-      for (let k = 0; k < 3; k++) svg.append(shape('path', { d: `M${x} ${y + k * 4} h${run} l${12} ${12 * dir} h${run / 2}`, class: 'trace' }));
+      for (let k = 0; k < 3; k++) svg.append(shape('path', { d: `M${x} ${y + k * 4} h${run} l${12} ${12 * dir} h${tail}`, class: 'trace' }));
       svg.append(shape('circle', { cx: x, cy: y, r: 1.8, class: 'via' }));
     }
     for (const [x, y] of [[8, 8], [w - 8, 8], [8, h - 8], [w - 8, h - 8], [w - 8, h / 2]]) {
@@ -509,6 +512,8 @@
       wholePc = { center: [0, 0, 0], size: [W, H, D] };
       buildCase(parts, states, group, { W, H, D, L, T, back });
 
+      const hoses = [];
+
       /* Motherboard */
       const form = parts.board?.size || (parts.case?.id === 'itx' ? 'ITX' : parts.case?.id === 'matx' ? 'mATX' : 'ATX');
       const [bw, bh] = BOARD_SIZES[form];
@@ -541,7 +546,8 @@
         for (const v of [0.68, 0.915]) block(g, 'pcie', U(bw * 0.41), V(bh * v), 6, bw * 0.66, 7, 7);
         for (const v of m2Spots.slice(0, parts.board.m2)) flat(g, 'm2-slot', U(cx - bx - 6), V(bh * v), 3.4, 82, 15);
         block(g, 'chipset', U(bw * 0.81), V(bh * 0.82), 9, bw * 0.22, bh * 0.15, 12, { front: [div('accent-line'), div('chipset-name', parts.board.chipset)] });
-        for (let i = 0; i < 3; i++) block(g, 'sata', U(bw * 0.965), V(bh * 0.6 + i * 15), 8, 11, 11, 11);
+        // SATA ports sit low on the edge, clear of the graphics card.
+        for (let i = 0; i < 3; i++) block(g, 'sata', U(bw * 0.955), V(bh * 0.885 + i * 11), 8, 13, 9, 11);
         flat(g, 'battery', U(bw * 0.58), V(bh * 0.8), 4, 20, 20);
       } else ghost('board', bx + bw / 2, by + bh / 2, back + 6, bw, bh, 6, [-bw * 0.4, bh * 0.38, 4], 18);
 
@@ -574,14 +580,9 @@
         block(pump, 'pump-base', 0, 0, 3, 48, 48, 12);
         for (let i = 0; i < 9; i++) flat(pump, 'puck', 0, 0, 10 + i * 2.6, 62, 62);
         flat(pump, 'pump-cap', 0, 0, 34, 62, 62, div('pump-ring'), div('pump-logo', 'M'));
-        for (const [offset, lane] of [[-13, 0], [13, 1]]) {
-          tube(radiator.parentNode.firstChild, 'hose',
-            curve(
-              [cx + 26 - rx, cy + offset - radiatorY, surface + 28 - 10],
-              [cx + 105 - rx, cy + offset * 2 - radiatorY, surface + 85 - 10],
-              [rw / 2 - 8 - lane * 22, 90, 62],
-              [rw / 2 - 8 - lane * 22, 8, 40],
-              14), 10);
+        for (const [offset, lane] of [[-12, 0], [12, 1]]) {
+          const end = rx + rw / 2 - 12 - lane * 24;
+          hoses.push({ from: [cx + 29, cy + offset, surface + 30], out: [cx + 46, cy + offset, surface + 46], into: [end, radiatorY + 52, 36], to: [end, radiatorY + 13, 36] });
         }
       } else if (cooler && (cooler.id === 'tower' || cooler.id === 'dual')) {
         const dual = cooler.id === 'dual';
@@ -695,29 +696,67 @@
         });
       } else ghost('psu', psuX, psuY, -6, psuWidth, 70, psuDepth, [-psuWidth * 0.36, -7, psuDepth / 2 + 1], 120);
 
-      /* Sleeved cables from the power supply to whatever needs power. */
-      if (parts.psu && parts.board) {
-        const wires = group('cables', 0, 0, 0, 0);
-        const exit = (dx, dz) => [psuX + psuWidth / 2, psuY - 18 + dx, -6 + dz];
-        const run = (from, via1, via2, to, strands = 3) => {
-          for (let i = 0; i < strands; i++) {
-            const shift = (i - (strands - 1) / 2) * 5;
-            tube(wires, `cable c${i}`, curve(...[from, via1, via2, to].map(([x, y, z]) => [x + shift * 0.5, y + shift, z]), 14), 4);
-          }
-        };
-        // Main 24-pin to the right edge of the board.
-        const main = [bx + bw * 0.965 + 4, by + bh * 0.34, surface + 14];
-        run(exit(0, 20), [main[0] + 48, psuY - 30, 6], [main[0] + 40, main[1] + 20, surface + 30], main, 4);
-        // Processor power, routed up behind the board to its top corner.
-        const eps = [bx + bw * 0.2, by + bh * 0.03 - 4, surface + 14];
-        run([bx + 4, psuY - 34, back + 12], [bx - 12, psuY - 120, back + 12], [bx - 10, by - 16, back + 16], eps, 2);
-        // Graphics power from the front of the supply.
-        if (parts.gpu?.pin8) {
-          const length = parts.gpu.length * 0.84;
-          const plug = [bx + 8 + length / 2 + length * 0.24, gpuY - 43, surface + 68];
-          run(exit(8, 34), [plug[0] + 70, psuY - 30, surface + 105], [plug[0] + 34, plug[1] - 34, surface + 88], plug);
+      /* Cables and hoses are routed around every part. */
+      const wires = group('cables', 0, 0, 0, 0);
+      const obstacles = [];
+      for (const item of placed) {
+        for (const node of item.node.querySelectorAll('[data-box]')) {
+          const [x, y, z, w, h, d] = node.dataset.box.split(',').map(Number);
+          const middle = [item.x + x, item.y + y, item.z + z];
+          const half = [w / 2, h / 2, d / 2];
+          obstacles.push({ min: middle.map((v, i) => v - half[i]), max: middle.map((v, i) => v + half[i]) });
         }
       }
+      // The case fans along the front.
+      if (parts.case) obstacles.push({ min: [W / 2 - 16, T, back], max: [W / 2, H / 2, -back] });
+      const bounds = { min: [L + 7, T + 7, back + 4], max: [W / 2 - 18, H / 2 - 7, -back - 10] };
+
+      /**
+       * Draws one cable: a short plug at each end (from -> out, into -> to) and a
+       * routed middle part. Without a free path it is left out, never drawn through a part.
+       */
+      function cable(parent, kind, { from, out, into, to }, thickness, hug = 0.9) {
+        const middle = ROUTER.route({ from: out, to: into, obstacles, bounds, margin: thickness / 2 + 1.5, cell: 7, hug });
+        if (!middle) return;
+        tube(parent, `cable ${kind}`, [from, out, ...middle, into, to], thickness);
+      }
+
+      if (hoses.length) {
+        const g = part('cooler', 'hoses', 0, 0, 0);
+        for (const hose of hoses) cable(g, 'hose', hose, 9, 0.2);
+      }
+      if (parts.psu) {
+        const side = psuX + psuWidth / 2;
+        const outlet = (dy, z) => ({ from: [side, psuY + dy, z], out: [side + 12, psuY + dy, z] });
+        if (parts.board) {
+          // Main 24-pin to the right edge of the board.
+          const x = bx + bw * 0.965 + 6;
+          const y = by + bh * 0.34;
+          cable(wires, 'main', { ...outlet(-16, 14), into: [x + 16, y, surface + 12], to: [x, y, surface + 12] }, 8);
+          // Processor power to the top corner.
+          const top = by + bh * 0.03 - 5;
+          cable(wires, 'eps', { ...outlet(-24, back + 14), into: [bx + bw * 0.2, top - 6, surface + 22], to: [bx + bw * 0.2, top, surface + 12] }, 5);
+        }
+        if (parts.gpu?.pin8) {
+          const length = parts.gpu.length * 0.84;
+          const x = bx + 8 + length / 2 + length * 0.24;
+          cable(wires, 'pcie', { ...outlet(-4, 44), into: [x, gpuY - 58, surface + 68], to: [x, gpuY - 44, surface + 68] }, 6);
+        }
+      }
+      // Every SATA drive gets a data cable to the board and a power cable.
+      parts.storage.filter((drive) => drive.type !== 'm2').forEach((drive, i) => {
+        const y = H / 2 - 18 - i * 28;
+        const face = W / 2 - 70 - 48;
+        if (parts.board && i < parts.board.sata) {
+          const port = [bx + bw * 0.955 + 7, by + bh * 0.885 + (i % 3) * 11, surface + 6];
+          cable(wires, 'sata-data', { from: [face, y, -14], out: [face - 11, y, -14], into: [port[0] + 13, port[1], surface + 6], to: port }, 4);
+        }
+        if (parts.psu) {
+          const side = psuX + psuWidth / 2;
+          const dy = 6 + (i % 4) * 7;
+          cable(wires, 'sata-power', { from: [face, y, 24], out: [face - 11, y, 24], into: [side + 12, psuY + dy, 30], to: [side, psuY + dy, 30] }, 5);
+        }
+      });
 
       seen = ids;
     }
