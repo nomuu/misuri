@@ -158,10 +158,16 @@ function renderViewer(parts, issues, states) {
 }
 
 $('#reset-view').addEventListener('click', () => scene.reset());
-$('#labels-btn').addEventListener('click', (e) => {
-  const on = scene.toggleLabels();
-  e.currentTarget.classList.toggle('on', on);
-  e.currentTarget.setAttribute('aria-pressed', String(on));
+/** Shows whether a view option is switched on. */
+function pressed(button, on) {
+  button.classList.toggle('on', on);
+  button.setAttribute('aria-pressed', String(on));
+}
+$('#labels-btn').addEventListener('click', (e) => pressed(e.currentTarget, scene.toggleLabels()));
+$('#explode-btn').addEventListener('click', (e) => pressed(e.currentTarget, scene.toggleExplode()));
+$('#spin-btn').addEventListener('click', (e) => {
+  const button = e.currentTarget;
+  pressed(button, scene.toggleSpin(() => pressed(button, false)));
 });
 
 /* ---------- Picker dialog ---------- */

@@ -19,6 +19,14 @@
   };
   const move = (x, y, z, extra = '') => `translate3d(${x}px, ${y}px, ${z}px) ${extra}`;
 
+  const shape = (tag, attributes = {}, ...children) => {
+    const node = document.createElementNS(SVG, tag);
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+    node.append(...children);
+    return node;
+  };
+
+  /* ---------- Building blocks ---------- */
   /** A flat panel centred on its own position. */
   function plane(w, h, transform, className) {
     const node = div(`face ${className}`);
@@ -26,15 +34,98 @@
     return node;
   }
 
-  const fans = (count, vertical) => {
-    const row = div(`fans${vertical ? ' vertical' : ''}`);
-    for (let i = 0; i < count; i++) {
-      const fan = div('fan');
-      fan.append(div('blades'));
-      row.append(fan);
+  /** A flat panel facing the viewer, added to `parent`. */
+  function flat(parent, className, x, y, z, w, h, ...children) {
+    const node = plane(w, h, move(x, y, z), className);
+    node.append(...children);
+    parent.append(node);
+    return node;
+  }
+
+  /**
+   * A solid block. Content can be put on any visible side. The back is left out
+   * because the camera never turns far enough to see it.
+   */
+  function block(parent, className, x, y, z, w, h, d, content = {}) {
+    const node = div(`block ${className}`);
+    node.style.transform = move(x, y, z);
+    const sides = {
+      front: [w, h, `translateZ(${d / 2}px)`],
+      left: [d, h, `rotateY(-90deg) translateZ(${w / 2}px)`],
+      right: [d, h, `rotateY(90deg) translateZ(${w / 2}px)`],
+      top: [w, d, `rotateX(90deg) translateZ(${h / 2}px)`],
+      bottom: [w, d, `rotateX(-90deg) translateZ(${h / 2}px)`],
+    };
+    for (const [side, [fw, fh, transform]] of Object.entries(sides)) {
+      const face = plane(fw, fh, transform, side);
+      if (content[side]) face.append(...[].concat(content[side]));
+      node.append(face);
     }
-    return row;
-  };
+    parent.append(node);
+    return node;
+  }
+
+  const BLADE = 'M-3 -11 C 4 -22 6 -34 -4 -43 C 17 -45 33 -30 12 -7 C 8 -10 2 -12 -3 -11 Z';
+
+  /** A fan drawn as vectors: frame, light ring, curved blades and hub. */
+  function fan(size, { frame = true, className = '' } = {}) {
+    const rotor = shape('g', { class: 'rotor' });
+    for (let i = 0; i < 9; i++) rotor.append(shape('path', { d: BLADE, class: 'blade', transform: `rotate(${i * 40})` }));
+    const svg = shape('svg', { viewBox: '-50 -50 100 100', width: size, height: size, class: `fan ${className}` });
+    if (frame) {
+      svg.append(shape('rect', { x: -50, y: -50, width: 100, height: 100, rx: 11, class: 'fan-frame' }));
+      for (const [sx, sy] of [[-42, -42], [42, -42], [-42, 42], [42, 42]]) svg.append(shape('circle', { cx: sx, cy: sy, r: 3.5, class: 'screw' }));
+    }
+    svg.append(
+      shape('circle', { r: 46, class: 'fan-well' }),
+      rotor,
+      shape('circle', { r: 45.5, class: 'fan-ring' }),
+      shape('circle', { r: 13, class: 'hub' }),
+      shape('path', { d: 'M-5 4 V-4 L0 1 L5 -4 V4', class: 'hub-mark' }),
+    );
+    return svg;
+  }
+
+  /** A round part such as a hose or sleeved cable, made of short flat segments. */
+  function tube(parent, className, points, thickness) {
+    for (let i = 1; i < points.length; i++) {
+      const [ax, ay, az] = points[i - 1];
+      const [bx, by, bz] = points[i];
+      const dx = bx - ax;
+      const dy = by - ay;
+      const dz = bz - az;
+      const length = Math.hypot(dx, dy, dz) + thickness * 0.35;
+      const yaw = Math.atan2(-dz, dx);
+      const pitch = Math.atan2(dy, Math.hypot(dx, dz));
+      const along = `${move((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2)} rotateY(${yaw}rad) rotateZ(${pitch}rad)`;
+      // Two crossed strips look round from every angle.
+      parent.append(plane(length, thickness, along, className), plane(length, thickness, `${along} rotateX(90deg)`, className));
+    }
+  }
+
+  /** Points along a cubic Bezier curve in space. */
+  const curve = (a, b, c, d, steps = 12) => Array.from({ length: steps + 1 }, (_, i) => {
+    const s = i / steps;
+    const r = 1 - s;
+    return [0, 1, 2].map((k) => r * r * r * a[k] + 3 * r * r * s * b[k] + 3 * r * s * s * c[k] + s * s * s * d[k]);
+  });
+
+  /** Copper traces and solder points printed on the motherboard. */
+  function circuitArt(w, h) {
+    const svg = shape('svg', { viewBox: `0 0 ${w} ${h}`, width: w, height: h, class: 'circuit' });
+    for (let i = 0; i < 16; i++) {
+      const x = (w * ((i * 37) % 91)) / 100 + 8;
+      const y = (h * ((i * 53) % 87)) / 100 + 10;
+      const run = 18 + ((i * 29) % 60);
+      const dir = i % 2 ? 1 : -1;
+      for (let k = 0; k < 3; k++) svg.append(shape('path', { d: `M${x} ${y + k * 4} h${run} l${12} ${12 * dir} h${run / 2}`, class: 'trace' }));
+      svg.append(shape('circle', { cx: x, cy: y, r: 1.8, class: 'via' }));
+    }
+    for (const [x, y] of [[8, 8], [w - 8, 8], [8, h - 8], [w - 8, h - 8], [w - 8, h / 2]]) {
+      svg.append(shape('circle', { cx: x, cy: y, r: 5, class: 'hole' }), shape('circle', { cx: x, cy: y, r: 2.2, class: 'screw' }));
+    }
+    return svg;
+  }
 
   const shortName = (name) => name.replace(/^(NVIDIA GeForce|AMD Radeon|Intel Arc) /, '').replace(/ \(.*\)$/, '');
 
@@ -56,22 +147,15 @@
     return items;
   }
 
-  const shape = (tag, attributes) => {
-    const node = document.createElementNS(SVG, tag);
-    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-    return node;
-  };
-
   function create(container, { onPick, labelFor, titleFor }) {
     const view = div('viewport');
     view.tabIndex = 0;
     const scene = div('scene');
-    const lines = document.createElementNS(SVG, 'svg');
-    lines.setAttribute('class', 'leaders');
-    lines.setAttribute('aria-hidden', 'true');
+    const lines = shape('svg', { class: 'leaders', 'aria-hidden': 'true' });
     const overlay = div('overlay');
+    const zoomBar = div('zoom');
     const legend = div('legend');
-    view.append(scene, lines, overlay);
+    view.append(scene, lines, overlay, zoomBar);
     container.append(view, legend);
 
     const angle = { ...START };
@@ -79,9 +163,13 @@
     let anchors = {};
     let labels = {};
     let showLabels = true;
+    let exploded = false;
+    let magnify = 1;
+    let spinning = null;
     let hot = null;
     let seen = null;
     let frame = 0;
+    let placed = [];
 
     /** Places the camera, then moves every label and leader line to match. */
     function layout() {
@@ -96,13 +184,16 @@
       const labelWidth = compact || !showLabels ? 0 : Math.round(Math.min(214, Math.max(140, width * 0.235)));
       container.classList.toggle('tight', labelWidth > 0 && labelWidth < 164);
       const [w, h, d] = size;
-      const scale = Math.min((width - 2 * labelWidth + (labelWidth ? 24 : -24)) / (w + d * 0.45), (height - 40) / (h + d * 0.3), 1.7);
+      const fit = Math.min((width - 2 * labelWidth + (labelWidth ? 24 : -24)) / (w + d * 0.45), (height - 56) / (h + d * 0.3), 1.7);
+      const scale = fit * magnify * (exploded ? 0.78 : 1);
       scene.style.transform = `scale3d(${scale}, ${scale}, ${scale}) rotateX(${angle.x}deg) rotateY(${angle.y}deg)`;
 
       const frameRect = view.getBoundingClientRect();
       const points = Object.entries(anchors).map(([category, node]) => {
         const rect = node.getBoundingClientRect();
-        return { category, x: rect.left - frameRect.left, y: rect.top - frameRect.top };
+        // When zoomed in, a part can leave the stage; its line stops at the edge.
+        const keep = (value, max) => Math.max(6, Math.min(max - 6, value));
+        return { category, x: keep(rect.left - frameRect.left, width), y: keep(rect.top - frameRect.top, height) };
       });
       lines.setAttribute('viewBox', `0 0 ${width} ${height}`);
       lines.replaceChildren();
@@ -120,52 +211,91 @@
           item.h = card.offsetHeight;
         }
         const direction = side === 'left' ? 1 : -1;
-        for (const { category, x, y, top, h } of stack(mine, height)) {
+        for (const { category, x, y, top, h: cardHeight } of stack(mine, height)) {
           const label = labels[category];
           label.card.style.top = `${top}px`;
           const startX = side === 'left' ? labelWidth - 2 : width - labelWidth + 2;
-          const startY = top + h / 2;
+          const startY = top + cardHeight / 2;
           // A short level run, then a 45 degree bend into the part.
           const reach = Math.max(0, (x - startX) * direction);
           const bend = Math.min(Math.abs(y - startY), Math.max(0, reach - 14));
           const elbow = x - direction * bend;
           const path = `M${startX} ${startY} H${elbow} L${x} ${y}`;
-          const group = shape('g', { class: `leader ${label.state}${category === hot ? ' hot' : ''}` });
-          group.append(
+          lines.append(shape('g', { class: `leader ${label.state}${category === hot ? ' hot' : ''}` },
             shape('path', { d: path, class: 'shadow' }),
             shape('path', { d: path, class: 'line' }),
             shape('circle', { cx: startX, cy: startY, r: 2.5, class: 'start' }),
             shape('circle', { cx: x, cy: y, r: 8, class: 'ring' }),
-            shape('circle', { cx: x, cy: y, r: 3, class: 'dot' }),
-          );
-          lines.append(group);
+            shape('circle', { cx: x, cy: y, r: 3, class: 'dot' })));
         }
       }
     }
     const queue = () => { frame ||= requestAnimationFrame(layout); };
+    /** Keeps the lines attached while parts are gliding to new places. */
+    function follow(duration) {
+      const until = performance.now() + duration;
+      const step = () => {
+        layout();
+        if (performance.now() < until) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
 
-    /* ---------- Rotation and clicking ---------- */
+    /* ---------- Camera: rotating, zooming and clicking ---------- */
     let drag = null;
     let dragged = false;
     const turn = (x, y) => {
-      angle.x = Math.max(-40, Math.min(10, x));
-      angle.y = Math.max(-55, Math.min(55, y));
+      angle.x = Math.max(-45, Math.min(15, x));
+      angle.y = Math.max(-70, Math.min(70, y));
       queue();
     };
+    const zoom = (factor) => {
+      magnify = Math.max(0.7, Math.min(2, magnify * factor));
+      follow(450);
+    };
+    for (const [text, factor, name] of [['+', 1.2, 'Zoom in'], ['−', 1 / 1.2, 'Zoom out']]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = text;
+      button.setAttribute('aria-label', name);
+      button.title = name;
+      button.addEventListener('click', () => zoom(factor));
+      zoomBar.append(button);
+    }
+    function stopSpin() {
+      if (!spinning) return;
+      cancelAnimationFrame(spinning.frame);
+      spinning.done();
+      spinning = null;
+    }
+
     view.addEventListener('pointerdown', (e) => {
       dragged = false;
-      if (e.button === 0 && !e.target.closest('button')) drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { ...angle } };
+      if (e.button !== 0 || e.target.closest('button')) return;
+      stopSpin();
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { ...angle } };
     });
     view.addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.id) return;
       const dx = e.clientX - drag.x;
       const dy = e.clientY - drag.y;
       if (!dragged && Math.hypot(dx, dy) < 5) return;
-      if (!dragged) view.setPointerCapture(e.pointerId);
+      if (!dragged) {
+        view.setPointerCapture(e.pointerId);
+        view.classList.add('dragging');
+      }
       dragged = true;
       turn(drag.from.x - dy * 0.25, drag.from.y + dx * 0.35);
     });
-    for (const type of ['pointerup', 'pointercancel']) view.addEventListener(type, () => { drag = null; });
+    for (const type of ['pointerup', 'pointercancel']) {
+      view.addEventListener(type, () => { drag = null; view.classList.remove('dragging'); });
+    }
+    // Ctrl + wheel zooms; a plain wheel still scrolls the page.
+    view.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1);
+    }, { passive: false });
     view.addEventListener('click', (e) => {
       const target = e.target.closest('[data-cat]');
       if (!dragged && target) onPick(target.dataset.cat);
@@ -177,17 +307,27 @@
       if (target) onPick(target.dataset.cat);
     });
     view.addEventListener('keydown', (e) => {
+      if (e.target !== view) return;
       const steps = { ArrowLeft: [0, -8], ArrowRight: [0, 8], ArrowUp: [-5, 0], ArrowDown: [5, 0] }[e.key];
-      if (!steps || e.target !== view) return;
+      if (steps) turn(angle.x + steps[0], angle.y + steps[1]);
+      else if (e.key === '+' || e.key === '=') zoom(1.2);
+      else if (e.key === '-') zoom(1 / 1.2);
+      else return;
       e.preventDefault();
-      turn(angle.x + steps[0], angle.y + steps[1]);
     });
     new ResizeObserver(queue).observe(view);
 
     /* ---------- Building the model ---------- */
+    // Exploded, a part floats forward and also spreads away from the middle.
+    const place = (item) => {
+      const [spread, lift] = exploded && item.lift ? [1.2, item.lift * 1.25] : [1, 0];
+      item.node.style.transform = move(item.x * spread, item.y * (spread > 1 ? 1.1 : 1), item.z + lift);
+    };
+
     function build(parts, states) {
       scene.replaceChildren();
       anchors = {};
+      placed = [];
       const ids = {};
       for (const c of Object.keys(states)) ids[c] = [].concat(parts[c] || []).map((p) => p.id).join();
 
@@ -197,164 +337,314 @@
       const T = -H / 2;
       const back = -D / 2;
 
-      /** Adds a box. `faces` gives a class name (or content) for the visible sides. */
-      function box(category, { x, y, z, w, h, d, kind, front, anchor }) {
-        const obj = div(`obj ${kind} ${states[category]}`);
-        obj.dataset.cat = category;
-        obj.style.transform = move(x, y, z);
-        obj.title = titleFor(category);
+      /** A group that moves together. `lift` is how far it floats out in the exploded view. */
+      function group(className, x, y, z, lift) {
+        const node = div(`obj ${className}`);
         const inner = div('inner');
+        node.append(inner);
+        const item = { node, x, y, z, lift };
+        placed.push(item);
+        place(item);
+        scene.append(node);
+        return inner;
+      }
+
+      /** The group for one part; clicking anything inside it opens that picker. */
+      function part(category, kind, x, y, z, { lift = 0, anchor } = {}) {
+        const inner = group(`${kind} ${states[category]}`, x, y, z, lift);
+        const node = inner.parentNode;
+        node.dataset.cat = category;
+        node.title = titleFor(category);
         if (seen && ids[category] && seen[category] !== ids[category]) {
           inner.classList.add('drop');
           inner.addEventListener('animationend', queue, { once: true });
         }
-        const sides = [
-          [w, h, `translateZ(${d / 2}px)`, 'front'],
-          [w, h, `rotateY(180deg) translateZ(${d / 2}px)`, 'rear'],
-          [d, h, `rotateY(-90deg) translateZ(${w / 2}px)`, 'left'],
-          [d, h, `rotateY(90deg) translateZ(${w / 2}px)`, 'right'],
-          [w, d, `rotateX(90deg) translateZ(${h / 2}px)`, 'top'],
-          [w, d, `rotateX(-90deg) translateZ(${h / 2}px)`, 'bottom'],
-        ];
-        for (const [fw, fh, transform, side] of sides) {
-          const face = plane(fw, fh, transform, side);
-          if (side === 'front' && front) face.append(...[].concat(front));
-          inner.append(face);
-        }
-        obj.append(inner);
         if (anchor) {
           const point = div('anchor');
-          point.style.transform = move(anchor[0] * w, anchor[1] * h, d / 2 + 1);
+          point.style.transform = move(...anchor);
           inner.append(point);
           anchors[category] = point;
         }
-        scene.append(obj);
-        return obj;
+        return inner;
       }
-      const ghost = (category, options) => box(category, { ...options, kind: `ghost ghost-${category}`, front: div('plus', '+') });
 
-      // Case: floor, back tray, front wall and a mostly open top and rear.
+      /** The dashed outline of a part that has not been chosen yet. */
+      function ghost(category, x, y, z, w, h, d, anchor, lift) {
+        const inner = part(category, `ghost ghost-${category}`, x, y, z, { lift, anchor });
+        block(inner, 'outline', 0, 0, 0, w, h, d, { front: div('plus', '+') });
+      }
+
+      buildCase(parts, states, group, { W, H, D, L, T, back });
+
+      /* Motherboard */
+      const form = parts.board?.size || (parts.case?.id === 'itx' ? 'ITX' : parts.case?.id === 'matx' ? 'mATX' : 'ATX');
+      const [bw, bh] = BOARD_SIZES[form];
+      const bx = L + 14;
+      const by = T + 22;
+      const surface = back + 10;
+      const cx = bx + bw * 0.43;
+      const cy = by + bh * 0.27;
+      const sticks = parts.ram?.sticks || 2;
+      const slots = parts.board?.ramSlots || 4;
+      const rh = Math.min(130, bh * 0.46);
+      const ramStart = Math.min(cx + 74, bx + bw - 12 - (Math.max(slots, sticks) - 1) * 13);
+      const gpuY = by + bh * 0.68;
+      const m2Spots = [0.52, 0.86, 0.95, 0.08];
+
+      if (parts.board) {
+        const g = part('board', 'board', bx + bw / 2, by + bh / 2, back + 6, { lift: 18, anchor: [-bw * 0.4, bh * 0.38, 5] });
+        // Positions below are measured from the top left corner of the board.
+        const U = (u) => u - bw / 2;
+        const V = (v) => v - bh / 2;
+        block(g, 'pcb', 0, 0, 0, bw, bh, 5, { front: circuitArt(bw, bh) });
+        block(g, 'shroud', U(bw * 0.085), V(bh * 0.24), 15, bw * 0.13, bh * 0.42, 24, { front: [div('accent-line'), div('shroud-name', 'MISURI')] });
+        block(g, 'sink', U(bw * 0.41), V(bh * 0.055), 11, bw * 0.4, bh * 0.065, 16);
+        for (let i = 0; i < 7; i++) block(g, 'capacitor', U(bw * 0.19), V(bh * 0.13 + i * bh * 0.045), 7, 7, 7, 9);
+        for (let i = 0; i < 8; i++) block(g, 'choke', U(bw * 0.24 + i * bw * 0.047), V(bh * 0.115), 6, 9, 9, 7);
+        flat(g, 'socket', U(cx - bx), V(cy - by), 3.5, 74, 74);
+        for (let i = 0; i < slots; i++) block(g, 'dimm', U(ramStart - bx + i * 13), V(cy - by + 4), 5, 6, rh + 14, 5);
+        block(g, 'connector', U(bw * 0.965), V(bh * 0.34), 9, 12, bh * 0.2, 13);
+        block(g, 'connector', U(bw * 0.2), V(bh * 0.03), 9, 30, 10, 12);
+        for (const v of [0.68, 0.915]) block(g, 'pcie', U(bw * 0.41), V(bh * v), 6, bw * 0.66, 7, 7);
+        for (const v of m2Spots.slice(0, parts.board.m2)) flat(g, 'm2-slot', U(cx - bx - 6), V(bh * v), 3.4, 82, 15);
+        block(g, 'chipset', U(bw * 0.81), V(bh * 0.82), 9, bw * 0.22, bh * 0.15, 12, { front: [div('accent-line'), div('chipset-name', parts.board.chipset)] });
+        for (let i = 0; i < 3; i++) block(g, 'sata', U(bw * 0.965), V(bh * 0.6 + i * 15), 8, 11, 11, 11);
+        flat(g, 'battery', U(bw * 0.58), V(bh * 0.8), 4, 20, 20);
+      } else ghost('board', bx + bw / 2, by + bh / 2, back + 6, bw, bh, 6, [-bw * 0.4, bh * 0.38, 4], 18);
+
+      /* Processor */
+      if (parts.cpu) {
+        const maker = parts.cpu.name.startsWith('AMD') ? 'amd' : 'intel';
+        const g = part('cpu', `cpu ${maker}`, cx, cy, surface + 3, { lift: 62, anchor: [-24, -21, 6] });
+        block(g, 'substrate', 0, 0, 0, 58, 58, 4);
+        block(g, 'ihs', 0, 0, 4, 46, 46, 5, { front: [div('chip-brand', maker === 'amd' ? 'AMD' : 'intel'), div('chip-name', maker === 'amd' ? 'RYZEN' : parts.cpu.name.includes('Ultra') ? 'ULTRA' : 'CORE')] });
+        flat(g, 'pin-one', -24, 24, 2.6, 7, 7);
+      } else ghost('cpu', cx, cy, surface + 4, 58, 58, 7, [-24, -21, 4], 62);
+
+      /* Cooler */
+      const cooler = parts.cooler;
+      if (cooler?.radiator) {
+        const rw = Math.min(cooler.radiator * 0.82, W - 40);
+        const rx = Math.min(L + W / 2 + 12, W / 2 - rw / 2 - 20);
+        const count = Math.max(1, Math.round(cooler.radiator / (cooler.radiator % 140 ? 120 : 140)));
+        const radiatorY = T + 24;
+        const radiator = part('cooler', 'aio', rx, radiatorY, 10, { lift: 150 });
+        block(radiator, 'core', 0, 0, 0, rw, 24, 90);
+        for (const side of [-1, 1]) block(radiator, 'tank', side * (rw / 2 + 5), 0, 0, 10, 28, 94);
+        const cell = Math.min(86, (rw - 6) / count);
+        for (let i = 0; i < count; i++) {
+          const x = (i - (count - 1) / 2) * cell;
+          const under = block(radiator, 'fan-body', x, 22, 0, cell - 3, 18, Math.min(86, cell - 3));
+          under.querySelector('.bottom').append(fan(cell - 6));
+        }
+        const pump = part('cooler', 'pump', cx, cy, surface + 9, { lift: 150, anchor: [-26, 18, 34] });
+        block(pump, 'pump-base', 0, 0, 3, 48, 48, 12);
+        for (let i = 0; i < 9; i++) flat(pump, 'puck', 0, 0, 10 + i * 2.6, 62, 62);
+        flat(pump, 'pump-cap', 0, 0, 34, 62, 62, div('pump-ring'), div('pump-logo', 'M'));
+        for (const [offset, lane] of [[-13, 0], [13, 1]]) {
+          tube(radiator.parentNode.firstChild, 'hose',
+            curve(
+              [cx + 26 - rx, cy + offset - radiatorY, surface + 28 - 10],
+              [cx + 105 - rx, cy + offset * 2 - radiatorY, surface + 85 - 10],
+              [rw / 2 - 8 - lane * 22, 90, 62],
+              [rw / 2 - 8 - lane * 22, 8, 40],
+              14), 10);
+        }
+      } else if (cooler && (cooler.id === 'tower' || cooler.id === 'dual')) {
+        const dual = cooler.id === 'dual';
+        const [cw, ch, cd] = dual ? [124, 112, 92] : [76, 110, 90];
+        const g = part('cooler', 'tower', cx + 6, cy, surface + 12, { lift: 150, anchor: [-cw / 2 - 20, ch * 0.34, cd * 0.7] });
+        block(g, 'cold-plate', -6, 0, 3, 40, 40, 10);
+        const stacks = dual ? [-cw * 0.29, cw * 0.29] : [0];
+        const stackWidth = dual ? cw * 0.4 : cw;
+        for (const sx of stacks) {
+          for (let i = 0; i < 12; i++) flat(g, 'fin', sx, 0, 14 + i * ((cd - 18) / 11), stackWidth, ch);
+          const cap = block(g, 'fin-cap', sx, 0, cd, stackWidth, ch, 5, { front: [div('accent-line'), div('cooler-name', 'MISURI')] });
+          const front = cap.querySelector('.front');
+          for (let i = 0; i < 6; i++) {
+            const tip = div(`pipe-tip t${i}`);
+            front.append(tip);
+          }
+          for (const dy of [-ch * 0.52, ch * 0.52]) block(g, 'heatpipe', sx, dy, cd / 2, 7, 7, cd - 6);
+        }
+        const fanSize = ch - 4;
+        const mounts = dual ? [-cw / 2 - 12, 0] : [-cw / 2 - 12];
+        for (const x of mounts) {
+          const body = block(g, 'fan-body', x, 0, cd / 2 + 6, 20, fanSize, cd - 4);
+          body.querySelector('.left').append(fan(Math.min(cd - 6, fanSize)));
+        }
+      } else if (cooler) {
+        const low = cooler.id === 'low';
+        const [cw, cd] = low ? [96, 34] : [84, 30];
+        const g = part('cooler', 'flat-cooler', cx, cy, surface + 9, { lift: 150, anchor: [-cw / 2 + 6, cw * 0.34, cd + 2] });
+        for (let i = 0; i < 5; i++) flat(g, low ? 'fin' : 'fin round', 0, 0, 3 + i * ((cd - 16) / 4), cw - 4, cw - 4);
+        block(g, 'fan-body', 0, 0, cd - 6, cw, cw, 14, { front: fan(cw - 2, { frame: low }) });
+      } else if (parts.cpu) {
+        ghost('cooler', cx, cy, surface + 44, 84, 84, 56, [-34, 28, 30], 150);
+      } else {
+        // Without a processor, keep clear of its slot so both stay clickable.
+        ghost('cooler', cx + 60, T + 24, 20, 150, 26, 70, [-64, 0, 36], 150);
+      }
+
+      /* Memory */
+      for (let i = 0; i < sticks; i++) {
+        // Two sticks go in the second and fourth slots, as board makers recommend.
+        const slot = parts.ram && sticks === 2 && slots === 4 ? i * 2 + 1 : i;
+        const x = ramStart + slot * 13;
+        const anchor = i === sticks - 1 ? [3, -rh * 0.22, 36] : undefined;
+        if (parts.ram) {
+          const g = part('ram', 'ram', x, cy + 4, surface + 4, { lift: 105, anchor });
+          block(g, 'ram-board', 0, 0, 4, 4, rh + 4, 8);
+          block(g, 'spreader', 0, 0, 20, 9, rh, 26);
+          block(g, 'lightbar', 0, 0, 35, 8, rh - 8, 5);
+        } else ghost('ram', x, cy + 4, surface + 18, 8, rh, 34, anchor ? [3, -rh * 0.22, 19] : undefined, 105);
+      }
+
+      /* Graphics card */
+      if (parts.gpu) {
+        const length = parts.gpu.length * 0.84;
+        const brand = parts.gpu.name.split(' ')[0].toLowerCase();
+        const count = parts.gpu.length >= 280 ? 3 : parts.gpu.length >= 200 ? 2 : 1;
+        const g = part('gpu', `gpu ${brand}`, bx + 8 + length / 2, gpuY, surface + 50, { lift: 175, anchor: [length * 0.44, 0, 52] });
+        block(g, 'gpu-board', 0, -27, -4, length - 6, 4, 94);
+        block(g, 'backplate', 0, -32, -3, length, 5, 96, { top: [div('backplate-name', shortName(parts.gpu.name)), div('accent-line')] });
+        for (let i = 0; i < 5; i++) flat(g, 'gpu-fins', 0, -2, -34 + i * 17, length - 14, 46);
+        const cooling = div('gpu-fans');
+        const diameter = Math.min(58, (length - 14) / count);
+        for (let i = 0; i < count; i++) cooling.append(fan(diameter, { frame: false }));
+        block(g, 'shroud', 0, 4, 43, length, 62, 16, {
+          front: [div('cut cut-a'), div('cut cut-b'), cooling, div('gpu-name', shortName(parts.gpu.name))],
+          top: div('light-strip'),
+        });
+        block(g, 'bracket', -length / 2 - 4, 4, 0, 6, 78, 100, { left: [div('port'), div('port'), div('port'), div('port')] });
+        block(g, 'gold', -length * 0.22, 2, -47, length * 0.3, 8, 4);
+        if (parts.gpu.pin8) block(g, 'power-plug', length * 0.24, -39, 18, 34, 10, 20);
+      } else {
+        ghost('gpu', bx + 2 + 90, gpuY, surface + 40, 180, 44, 70, [72, 0, 36], 175);
+      }
+
+      /* Storage: M.2 sticks on the board, larger drives in the bay by the front. */
+      let m2 = 0;
+      let bay = 0;
+      let first = true;
+      for (const drive of parts.storage) {
+        const lead = first;
+        first = false;
+        if (drive.type === 'm2') {
+          const g = part('storage', 'm2', cx - 6, by + bh * m2Spots[m2++ % 4], surface + 2, { lift: 78, anchor: lead ? [34, 0, 8] : undefined });
+          block(g, 'm2-board', 0, 0, 1, 78, 13, 3);
+          for (const x of [-17, 8]) block(g, 'memory-chip', x, 0, 4, 20, 10, 3);
+          block(g, 'controller', 28, 0, 4, 9, 9, 3);
+        } else {
+          const g = part('storage', `drive ${drive.type}`, W / 2 - 70, H / 2 - 18 - bay++ * 28, 6, { lift: 90, anchor: lead ? [40, 0, D * 0.29] : undefined });
+          block(g, 'enclosure', 0, 0, 0, 96, 22, D * 0.55, {
+            front: div('drive-name', drive.type === 'hdd' ? 'HDD' : 'SSD'),
+            top: div('drive-sticker', drive.type === 'hdd' ? 'HARD DRIVE' : 'SOLID STATE'),
+          });
+        }
+      }
+      if (!parts.storage.length) ghost('storage', W / 2 - 70, H / 2 - 30, 6, 96, 34, 70, [0, 0, 36], 90);
+
+      /* Power supply */
+      const psuWidth = parts.psu?.form === 'SFX' ? 110 : 140;
+      const psuDepth = D - 36;
+      const psuX = L + 10 + psuWidth / 2;
+      const psuY = H / 2 - 40;
+      if (parts.psu) {
+        const g = part('psu', 'psu', psuX, psuY, -6, { lift: 120, anchor: [-psuWidth * 0.36, -7, psuDepth / 2 + 1] });
+        const rating = parts.psu.name.match(/80\+ (\w+)/)?.[1];
+        const grill = div('grill');
+        grill.append(fan(Math.min(psuWidth - 24, psuDepth - 24), { frame: false }), div('grill-wires'));
+        block(g, 'housing', 0, 0, 0, psuWidth, 70, psuDepth, {
+          front: [div('psu-watts', `${parts.psu.watts}W`), div(`psu-badge ${rating?.toLowerCase() || 'none'}`, rating ? `80+ ${rating}` : parts.psu.form)],
+          top: grill,
+          left: [div('socket-ac'), div('switch')],
+        });
+      } else ghost('psu', psuX, psuY, -6, psuWidth, 70, psuDepth, [-psuWidth * 0.36, -7, psuDepth / 2 + 1], 120);
+
+      /* Sleeved cables from the power supply to whatever needs power. */
+      if (parts.psu && parts.board) {
+        const wires = group('cables', 0, 0, 0, 0);
+        const exit = (dx, dz) => [psuX + psuWidth / 2, psuY - 18 + dx, -6 + dz];
+        const run = (from, via1, via2, to, strands = 3) => {
+          for (let i = 0; i < strands; i++) {
+            const shift = (i - (strands - 1) / 2) * 5;
+            tube(wires, `cable c${i}`, curve(...[from, via1, via2, to].map(([x, y, z]) => [x + shift * 0.5, y + shift, z]), 14), 4);
+          }
+        };
+        // Main 24-pin to the right edge of the board.
+        const main = [bx + bw * 0.965 + 4, by + bh * 0.34, surface + 14];
+        run(exit(0, 20), [main[0] + 48, psuY - 30, 6], [main[0] + 40, main[1] + 20, surface + 30], main, 4);
+        // Processor power, routed up behind the board to its top corner.
+        const eps = [bx + bw * 0.2, by + bh * 0.03 - 4, surface + 14];
+        run([bx + 4, psuY - 34, back + 12], [bx - 12, psuY - 120, back + 12], [bx - 10, by - 16, back + 16], eps, 2);
+        // Graphics power from the front of the supply.
+        if (parts.gpu?.pin8) {
+          const length = parts.gpu.length * 0.84;
+          const plug = [bx + 8 + length / 2 + length * 0.24, gpuY - 43, surface + 68];
+          run(exit(8, 34), [plug[0] + 70, psuY - 30, surface + 105], [plug[0] + 34, plug[1] - 34, surface + 88], plug);
+        }
+      }
+
+      seen = ids;
+    }
+
+    function buildCase(parts, states, group, { W, H, D, L, T, back }) {
       const shell = div(`shell ${parts.case ? 'built' : 'empty'} ${states.case} case-${parts.case?.id || 'none'}`);
       shell.dataset.cat = 'case';
       shell.title = titleFor('case');
+      const tray = plane(W, H, move(0, 0, back), 'tray');
+      for (const [x, y, h] of [[78, 12, 18], [78, 42, 18], [78, 72, 12]]) {
+        const hole = div('grommet');
+        Object.assign(hole.style, { left: `${x}%`, top: `${y}%`, height: `${h}%` });
+        tray.append(hole);
+      }
       shell.append(
-        plane(W, H, move(0, 0, back), 'tray'),
+        plane(W * 1.35, D * 1.7, move(0, H / 2 + 22, 0, 'rotateX(90deg)'), 'shadow'),
+        tray,
+        plane(W - 8, H - 8, move(0, 0, back + 1), 'ambient'),
         plane(W, D, move(0, H / 2, 0, 'rotateX(90deg)'), 'floor'),
         plane(W, D, move(0, T, 0, 'rotateX(90deg)'), 'roof'),
         plane(D, H, move(W / 2, 0, 0, 'rotateY(90deg)'), 'wall-front'),
         plane(D, H, move(L, 0, 0, 'rotateY(90deg)'), 'wall-rear'),
-        plane(W, H, move(0, 0, -back), 'glass'),
       );
       const casePoint = div('anchor');
       casePoint.style.transform = move(W / 2 - 4, T + 14, -back);
       shell.append(casePoint);
       anchors.case = casePoint;
-      if (parts.case) {
-        const wall = plane(D - 24, H - 40, move(W / 2 - 3, 0, 0, 'rotateY(-90deg)'), 'front-fans');
-        wall.append(fans(parts.case.id === 'itx' ? 2 : 3, true));
-        shell.append(wall);
-      }
       scene.append(shell);
-
-      // Motherboard
-      const [bw, bh] = BOARD_SIZES[parts.board?.size] || BOARD_SIZES[parts.case?.id === 'itx' ? 'ITX' : parts.case?.id === 'matx' ? 'mATX' : 'ATX'];
-      const bx = L + 14;
-      const by = T + 20;
-      const surface = back + 10;
-      const boardBox = { x: bx + bw / 2, y: by + bh / 2, z: back + 6, w: bw, h: bh, d: 6, anchor: [-0.4, 0.38] };
-      if (parts.board) {
-        const art = div('pcb-art');
-        art.append(div('heatsink io'), div('socket'), div('heatsink chipset'), div('pcie s1'), div('pcie s2'), div('pcb-name', parts.board.chipset));
-        box('board', { ...boardBox, kind: 'board', front: art });
-      } else ghost('board', boardBox);
-
-      // Processor
-      const cx = bx + bw * 0.43;
-      const cy = by + bh * 0.27;
-      const cpuBox = { x: cx, y: cy, z: surface + 4, w: 58, h: 58, d: 7, anchor: [-0.42, -0.36] };
-      if (parts.cpu) {
-        const maker = parts.cpu.name.startsWith('AMD') ? 'amd' : 'intel';
-        box('cpu', { ...cpuBox, kind: `cpu ${maker}`, front: div('chip-name', maker === 'amd' ? 'RYZEN' : 'INTEL') });
-      } else ghost('cpu', cpuBox);
-
-      // Cooler
-      const cooler = parts.cooler;
-      if (cooler?.radiator) {
-        const rw = Math.min(cooler.radiator * 0.82, W - 28);
-        const rx = Math.min(L + W / 2 + 12, W / 2 - rw / 2 - 14);
-        const count = Math.max(1, Math.round(cooler.radiator / (cooler.radiator % 140 ? 120 : 140)));
-        box('cooler', { x: rx, y: T + 22, z: 10, w: rw, h: 30, d: 90, kind: 'radiator', front: div('fins') });
-        const underside = plane(rw, 84, move(rx, T + 39, 10, 'rotateX(-90deg)'), 'rad-fans');
-        underside.append(fans(count));
-        underside.dataset.cat = 'cooler';
-        scene.append(underside);
-        const tubeHeight = Math.max(20, cy - 20 - (T + 36));
-        for (const offset of [-12, 12]) {
-          box('cooler', { x: cx + offset, y: cy - 20 - tubeHeight / 2, z: surface + 26, w: 7, h: tubeHeight, d: 7, kind: 'tube' });
-        }
-        const ring = div('pump-ring');
-        box('cooler', { x: cx, y: cy, z: surface + 22, w: 58, h: 58, d: 28, kind: 'pump', front: ring, anchor: [-0.4, 0.3] });
-      } else if (cooler) {
-        const tower = cooler.id === 'tower' || cooler.id === 'dual';
-        const [cw, ch, cd] = cooler.id === 'dual' ? [128, 112, 90] : tower ? [96, 108, 88] : cooler.id === 'low' ? [94, 94, 36] : [82, 82, 32];
-        box('cooler', { x: cx, y: cy, z: surface + 8 + cd / 2, w: cw, h: ch, d: cd, kind: tower ? 'tower' : 'flat-cooler', front: fans(cooler.id === 'dual' ? 2 : 1), anchor: [-0.42, 0.34] });
-      } else if (parts.cpu) {
-        ghost('cooler', { x: cx, y: cy, z: surface + 40, w: 80, h: 80, d: 56, anchor: [-0.42, 0.34] });
-      } else {
-        // Without a processor, keep clear of its slot so both stay clickable.
-        ghost('cooler', { x: cx + 60, y: T + 24, z: 20, w: 150, h: 26, d: 70, anchor: [-0.42, 0] });
+      if (!parts.case) {
+        shell.append(plane(W, H, move(0, 0, -back), 'glass'));
+        return;
       }
 
-      // Memory
-      const sticks = parts.ram?.sticks || 2;
-      const rh = Math.min(130, bh * 0.46);
-      const ramX = (i) => Math.min(cx + 74, bx + bw - 12 - (sticks - 1) * 13) + i * 13;
-      for (let i = 0; i < sticks; i++) {
-        const options = { x: ramX(i), y: cy + 4, z: surface + 18, w: 8, h: rh, d: 34, anchor: i === sticks - 1 ? [0.3, -0.22] : null };
-        if (parts.ram) box('ram', { ...options, kind: 'ram' });
-        else ghost('ram', options);
+      // Solid frame edges, feet and the power button.
+      const edge = (x, y, z, w, h, d) => block(shell, 'edge', x, y, z, w, h, d);
+      for (const y of [T, H / 2]) {
+        for (const z of [back, -back]) edge(0, y, z, W + 7, 7, 7);
+        for (const x of [L, W / 2]) edge(x, y, 0, 7, 7, D - 7);
       }
+      for (const x of [L, W / 2]) for (const z of [back, -back]) edge(x, 0, z, 7, H - 7, 7);
+      for (const x of [L + 34, W / 2 - 34]) for (const z of [back + 26, -back - 26]) block(shell, 'foot', x, H / 2 + 10, z, 38, 12, 22);
+      block(shell, 'power-button', W / 2 - 30, T - 6, -back - 26, 18, 6, 18);
 
-      // Graphics card
-      const gpuY = by + bh * 0.68;
-      if (parts.gpu) {
-        const length = parts.gpu.length * 0.84;
-        const brand = parts.gpu.name.split(' ')[0].toLowerCase();
-        box('gpu', {
-          x: bx + 2 + length / 2, y: gpuY, z: surface + 50, w: length, h: 66, d: 100, kind: `gpu ${brand}`,
-          front: [fans(parts.gpu.length >= 280 ? 3 : parts.gpu.length >= 200 ? 2 : 1), div('gpu-name', shortName(parts.gpu.name))],
-          anchor: [0.44, 0],
-        });
-      } else {
-        ghost('gpu', { x: bx + 2 + 90, y: gpuY, z: surface + 40, w: 180, h: 44, d: 70, anchor: [0.4, 0] });
+      const frontFans = parts.case.id === 'itx' ? 2 : 3;
+      const fanSize = Math.min(D - 44, (H - 60) / frontFans);
+      for (let i = 0; i < frontFans; i++) {
+        const mount = plane(fanSize, fanSize, move(W / 2 - 6, (i - (frontFans - 1) / 2) * (fanSize + 6), 0, 'rotateY(-90deg)'), 'mount');
+        mount.append(fan(fanSize));
+        shell.append(mount);
       }
+      // Rear exhaust fan and expansion slot covers.
+      const exhaust = Math.min(92, D - 60);
+      const rear = plane(exhaust, exhaust, move(L + 5, T + H * 0.2, 8, 'rotateY(-90deg)'), 'mount');
+      rear.append(fan(exhaust));
+      shell.append(rear);
+      for (let i = 0; i < 5; i++) shell.append(plane(D * 0.6, 9, move(L + 3, T + H * 0.56 + i * 15, -4, 'rotateY(90deg)'), 'slot-cover'));
 
-      // Storage: M.2 sticks on the board, larger drives in the bay by the front.
-      const m2Spots = [0.52, 0.86, 0.95, 0.08];
-      let m2 = 0;
-      let bay = 0;
-      let first = true;
-      for (const drive of parts.storage) {
-        const anchor = first ? [0.42, 0] : null;
-        first = false;
-        if (drive.type === 'm2') {
-          box('storage', { x: cx - 6, y: by + bh * m2Spots[m2++ % 4], z: surface + 3, w: 76, h: 13, d: 5, kind: 'm2', anchor });
-        } else {
-          box('storage', {
-            x: W / 2 - 66, y: H / 2 - 16 - bay++ * 28, z: 6, w: 96, h: 22, d: D * 0.55, kind: 'drive',
-            front: div('drive-name', drive.type === 'hdd' ? 'HDD' : 'SSD'), anchor,
-          });
-        }
-      }
-      if (!parts.storage.length) ghost('storage', { x: W / 2 - 66, y: H / 2 - 30, z: 6, w: 96, h: 34, d: 70, anchor: [0, 0] });
-
-      // Power supply
-      const psuBox = { x: L + 80, y: H / 2 - 40, z: -6, w: 140, h: 70, d: D - 36, anchor: [-0.36, -0.1] };
-      if (parts.psu) {
-        box('psu', { ...psuBox, w: parts.psu.form === 'SFX' ? 108 : 140, kind: 'psu', front: [div('psu-watts', `${parts.psu.watts}W`), div('psu-form', parts.psu.form)] });
-      } else ghost('psu', psuBox);
-
-      seen = ids;
+      const glass = group('side-glass', 0, 0, -back, 240);
+      flat(glass, 'glass', 0, 0, 0, W - 4, H - 4);
+      for (const x of [-1, 1]) for (const y of [-1, 1]) flat(glass, 'thumb-screw', x * (W / 2 - 15), y * (H / 2 - 15), 1, 11, 11);
     }
 
     function drawLabels(parts, states) {
@@ -413,8 +703,40 @@
         layout();
       },
       highlight,
-      reset() { turn(START.x, START.y); },
+      reset() {
+        stopSpin();
+        magnify = 1;
+        turn(START.x, START.y);
+        follow(450);
+      },
       toggleLabels() { showLabels = !showLabels; layout(); return showLabels; },
+      /** Pulls the parts apart so each one can be seen on its own. */
+      toggleExplode() {
+        exploded = !exploded;
+        container.classList.add('gliding');
+        container.classList.toggle('exploded', exploded);
+        placed.forEach(place);
+        // A wider angle shows how far apart the layers are.
+        angle.y = exploded ? 38 : START.y;
+        follow(800);
+        setTimeout(() => container.classList.remove('gliding'), 800);
+        return exploded;
+      },
+      /** Swings the case from side to side until the user takes over. */
+      toggleSpin(done) {
+        if (spinning) { stopSpin(); return false; }
+        const begin = performance.now();
+        const phase = Math.asin(Math.max(-1, Math.min(1, (angle.y - 4) / 40)));
+        spinning = { done };
+        const step = (now) => {
+          if (!spinning) return;
+          angle.y = 4 + 40 * Math.sin(phase + (now - begin) / 2200);
+          layout();
+          spinning.frame = requestAnimationFrame(step);
+        };
+        spinning.frame = requestAnimationFrame(step);
+        return true;
+      },
     };
   }
 

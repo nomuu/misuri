@@ -15,7 +15,7 @@ The website is plain HTML, CSS and JavaScript in `public/`. `vercel.json` alread
 
 ## Features
 
-- 3D system unit that fills up as you choose parts, with labels pointing to each one. Drag to rotate; click a part or label to choose, change or remove it (`public/scene.js`, plain CSS 3D, no library)
+- 3D system unit that fills up as you choose parts, with labels pointing to each one. Drag to rotate, zoom, auto rotate or explode the parts apart; click a part or label to choose, change or remove it (`public/scene.js`, plain CSS 3D, no library)
 - Compatibility checks: CPU socket, BIOS notes, RAM type and slots, cooler capacity and clearance, case fit, power supply wattage and cables, storage slots
 - Performance tier and estimated FPS for esports, AA and AAA games at 1080p, 1440p and 4K
 - Power estimate, sample builds, saved builds, share link, copy parts list
