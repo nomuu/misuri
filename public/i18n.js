@@ -49,9 +49,10 @@ const STRINGS = {
   systemUnit: ['Your system unit', 'System unit mo', 'あなたのPC本体', '내 PC 본체', '你的主机'],
   labels: ['Labels', 'Mga label', 'ラベル', '라벨', '标签'],
   resetView: ['Reset view', 'Ibalik ang view', '視点をリセット', '시점 초기화', '重置视角'],
-  viewHint: ['Drag to rotate · Ctrl + scroll to zoom · Click a part or a label to choose it', 'I-drag para paikutin · Ctrl + scroll para mag-zoom · I-click ang part o label para pumili', 'ドラッグで回転・Ctrl＋スクロールで拡大・クリックして選択', '드래그로 회전 · Ctrl + 스크롤로 확대 · 부품이나 라벨을 눌러 선택', '拖动旋转 · Ctrl + 滚轮缩放 · 点击配件或标签进行选择'],
+  viewHint: ['Drag to rotate · Ctrl + scroll to zoom · Click a part or a label to take it out and choose', 'I-drag para paikutin · Ctrl + scroll para mag-zoom · I-click ang part o label para pumili', 'ドラッグで回転・Ctrl＋スクロールで拡大・クリックして選択', '드래그로 회전 · Ctrl + 스크롤로 확대 · 부품이나 라벨을 눌러 선택', '拖动旋转 · Ctrl + 滚轮缩放 · 点击配件或标签进行选择'],
   explode: ['Explode', 'Paghiwa-hiwalayin', '分解表示', '분해 보기', '拆解视图'],
   spin: ['Auto rotate', 'Kusang ikot', '自動回転', '자동 회전', '自动旋转'],
+  done: ['Done', 'Tapos na', '完了', '완료', '完成'],
   clickToChoose: ['+ Click to choose', '+ I-click para pumili', '+ クリックして選択', '+ 눌러서 선택', '+ 点击选择'],
   progress: ['{n} of {total} parts ready', '{n} sa {total} part ang handa', '{total}点中{n}点選択済み', '{total}개 중 {n}개 완료', '已完成 {n} / {total} 项'],
 

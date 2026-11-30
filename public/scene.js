@@ -37,6 +37,7 @@
   /** A flat panel facing the viewer, added to `parent`. */
   function flat(parent, className, x, y, z, w, h, ...children) {
     const node = plane(w, h, move(x, y, z), className);
+    node.dataset.box = [x, y, z, w, h, 0].join();
     node.append(...children);
     parent.append(node);
     return node;
@@ -49,6 +50,7 @@
   function block(parent, className, x, y, z, w, h, d, content = {}) {
     const node = div(`block ${className}`);
     node.style.transform = move(x, y, z);
+    node.dataset.box = [x, y, z, w, h, d].join();
     const sides = {
       front: [w, h, `translateZ(${d / 2}px)`],
       left: [d, h, `rotateY(-90deg) translateZ(${w / 2}px)`],
@@ -147,6 +149,25 @@
     return items;
   }
 
+  /** The middle and size of a part that may be made of several groups. */
+  function measure(items) {
+    const low = [Infinity, Infinity, Infinity];
+    const high = [-Infinity, -Infinity, -Infinity];
+    for (const item of items) {
+      for (const node of item.node.querySelectorAll('[data-box]')) {
+        const [x, y, z, w, h, d] = node.dataset.box.split(',').map(Number);
+        [[item.x + x, w], [item.y + y, h], [item.z + z, d]].forEach(([middle, length], axis) => {
+          low[axis] = Math.min(low[axis], middle - length / 2);
+          high[axis] = Math.max(high[axis], middle + length / 2);
+        });
+      }
+    }
+    if (low[0] > high[0]) return { center: [0, 0, 0], size: [100, 100, 100] };
+    return { center: low.map((v, i) => (v + high[i]) / 2), size: high.map((v, i) => v - low[i]) };
+  }
+
+  const calm = () => root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
   function create(container, { onPick, labelFor, titleFor }) {
     const view = div('viewport');
     view.tabIndex = 0;
@@ -155,7 +176,12 @@
     const overlay = div('overlay');
     const zoomBar = div('zoom');
     const legend = div('legend');
-    view.append(scene, lines, overlay, zoomBar);
+    const veil = div('veil');
+    const showcase = div('scene showcase');
+    const pivot = div('pivot');
+    showcase.append(pivot);
+    const nameTag = div('showcase-name');
+    view.append(scene, veil, showcase, lines, overlay, nameTag, zoomBar);
     container.append(view, legend);
 
     const angle = { ...START };
@@ -170,6 +196,8 @@
     let seen = null;
     let frame = 0;
     let placed = [];
+    let wholePc = { center: [0, 0, 0], size: CASE_SIZES.budget };
+    let focused = null; // { category, area, angle, fit, zoom, spin, timer }
 
     /** Places the camera, then moves every label and leader line to match. */
     function layout() {
@@ -183,6 +211,7 @@
       container.classList.toggle('no-labels', !showLabels);
       const labelWidth = compact || !showLabels ? 0 : Math.round(Math.min(214, Math.max(140, width * 0.235)));
       container.classList.toggle('tight', labelWidth > 0 && labelWidth < 164);
+      if (focused) aim();
       const [w, h, d] = size;
       const fit = Math.min((width - 2 * labelWidth + (labelWidth ? 24 : -24)) / (w + d * 0.45), (height - 56) / (h + d * 0.3), 1.7);
       const scale = fit * magnify * (exploded ? 0.78 : 1);
@@ -250,6 +279,11 @@
       queue();
     };
     const zoom = (factor) => {
+      if (focused) {
+        focused.zoom = Math.max(0.6, Math.min(2.2, focused.zoom * factor));
+        aim();
+        return;
+      }
       magnify = Math.max(0.7, Math.min(2, magnify * factor));
       follow(450);
     };
@@ -273,7 +307,8 @@
       dragged = false;
       if (e.button !== 0 || e.target.closest('button')) return;
       stopSpin();
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { ...angle } };
+      showcase.classList.remove('moving');
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { ...(focused ? focused.angle : angle) } };
     });
     view.addEventListener('pointermove', (e) => {
       if (!drag || e.pointerId !== drag.id) return;
@@ -285,7 +320,10 @@
         view.classList.add('dragging');
       }
       dragged = true;
-      turn(drag.from.x - dy * 0.25, drag.from.y + dx * 0.35);
+      if (focused) {
+        focused.angle = { x: Math.max(-80, Math.min(80, drag.from.x - dy * 0.35)), y: drag.from.y + dx * 0.5 };
+        aim();
+      } else turn(drag.from.x - dy * 0.25, drag.from.y + dx * 0.35);
     });
     for (const type of ['pointerup', 'pointercancel']) {
       view.addEventListener(type, () => { drag = null; view.classList.remove('dragging'); });
@@ -309,13 +347,107 @@
     view.addEventListener('keydown', (e) => {
       if (e.target !== view) return;
       const steps = { ArrowLeft: [0, -8], ArrowRight: [0, 8], ArrowUp: [-5, 0], ArrowDown: [5, 0] }[e.key];
-      if (steps) turn(angle.x + steps[0], angle.y + steps[1]);
+      if (steps && focused) {
+        focused.angle = { x: focused.angle.x + steps[0], y: focused.angle.y + steps[1] };
+        aim();
+      } else if (steps) turn(angle.x + steps[0], angle.y + steps[1]);
       else if (e.key === '+' || e.key === '=') zoom(1.2);
       else if (e.key === '-') zoom(1 / 1.2);
       else return;
       e.preventDefault();
     });
     new ResizeObserver(queue).observe(view);
+
+    /* ---------- Showcase: one part taken out of the PC ---------- */
+  /** Centres the showcase in the part of the stage that is not covered. */
+    function aim() {
+      const area = focused.area();
+      Object.assign(showcase.style, { left: `${area.x + area.width / 2}px`, top: `${area.y + area.height / 2}px` });
+      Object.assign(nameTag.style, { left: `${area.x + area.width / 2}px`, top: `${area.y + area.height - 112}px`, maxWidth: `${area.width - 20}px` });
+      const [w, h, d] = focused.size;
+      // Leave room for the part to turn without leaving the stage.
+      const fit = Math.min((area.width * 0.76) / Math.hypot(w, d), (area.height * 0.58) / (h + d * 0.3), 3.6);
+      const s = fit * focused.zoom;
+      showcase.style.transform = `scale3d(${s}, ${s}, ${s}) rotateX(${focused.angle.x}deg) rotateY(${focused.angle.y}deg)`;
+    }
+
+    /** Where the part sits inside the PC, as a transform for the showcase. */
+    function home() {
+      const box = scene.getBoundingClientRect();
+      const stage = view.getBoundingClientRect();
+      const anchor = anchors[focused.category]?.getBoundingClientRect() || box;
+      Object.assign(showcase.style, { left: `${anchor.left - stage.left}px`, top: `${anchor.top - stage.top}px` });
+      const s = (view.clientHeight / (size[1] * 1.4)) * magnify;
+      showcase.style.transform = `scale3d(${s}, ${s}, ${s}) rotateX(${angle.x}deg) rotateY(${angle.y}deg)`;
+    }
+
+    /** Copies the focused part into the showcase and hides it inside the PC. */
+    function fill() {
+      const { category } = focused;
+      const whole = category === 'case';
+      const mine = whole ? [] : placed.filter((item) => item.node.dataset.cat === category);
+      const measured = whole ? wholePc : measure(mine);
+      const sources = whole ? [...scene.children] : mine.map((item) => item.node);
+      pivot.replaceChildren(...sources.map((source) => {
+        const copy = source.cloneNode(true);
+        copy.classList.remove('taken', 'hot');
+        // Positions in the copy are those of the assembled PC, not the exploded view.
+        const item = placed.find((p) => p.node === source);
+        if (item) copy.style.transform = move(item.x, item.y, item.z);
+        for (const node of copy.querySelectorAll('.drop')) node.classList.remove('drop');
+        // Seen from every side, blocks need their backs.
+        for (const block of copy.querySelectorAll('.block')) {
+          const [, , , w, h, d] = block.dataset.box.split(',').map(Number);
+          block.append(plane(w, h, `rotateY(180deg) translateZ(${d / 2}px)`, 'rear'));
+        }
+        return copy;
+      }));
+      pivot.style.transform = move(...measured.center.map((v) => -v));
+      focused.size = measured.size;
+      for (const item of placed) item.node.classList.toggle('taken', !whole && item.node.dataset.cat === category);
+      scene.classList.toggle('taken', whole);
+      const { title, text } = labelFor(category, focused.parts);
+      nameTag.replaceChildren(div('tag-title', title), div('tag-text', text));
+    }
+
+    function spinShowcase() {
+      let last = null;
+      const step = (now) => {
+        if (!focused) return;
+        // Pauses while the user is turning the part.
+        if (!drag && !calm() && last != null) {
+          focused.angle.y += Math.min(60, now - last) * 0.022;
+          aim();
+        }
+        last = now;
+        focused.spin = requestAnimationFrame(step);
+      };
+      focused.spin = requestAnimationFrame(step);
+    }
+
+    function unfocus() {
+      if (!focused) return;
+      const old = focused;
+      cancelAnimationFrame(old.spin);
+      clearTimeout(old.timer);
+      // Fly back along the nearest turn, not through every turn made so far.
+      old.angle.y = ((old.angle.y % 360) + 540) % 360 - 180;
+      showcase.classList.remove('moving');
+      aim();
+      void showcase.offsetWidth;
+      showcase.classList.add('moving');
+      home();
+      focused = null;
+      container.classList.remove('focusing');
+      old.timer = setTimeout(() => {
+        if (focused) return;
+        pivot.replaceChildren();
+        showcase.classList.remove('moving', 'on');
+        scene.classList.remove('taken');
+        for (const item of placed) item.node.classList.remove('taken');
+        queue();
+      }, calm() ? 0 : 650);
+    }
 
     /* ---------- Building the model ---------- */
     // Exploded, a part floats forward and also spreads away from the middle.
@@ -374,6 +506,7 @@
         block(inner, 'outline', 0, 0, 0, w, h, d, { front: div('plus', '+') });
       }
 
+      wholePc = { center: [0, 0, 0], size: [W, H, D] };
       buildCase(parts, states, group, { W, H, D, L, T, back });
 
       /* Motherboard */
@@ -694,13 +827,49 @@
       queue();
     }
 
+    let lastParts = {};
+
     return {
+      /**
+       * Takes a part out of the PC, brings it close and turns it. `area` returns the
+       * free rectangle of the stage. Pass null to put the part back.
+       */
+      focus(category, area) {
+        if (!category) { unfocus(); return; }
+        stopSpin();
+        const already = !!focused;
+        if (focused) {
+          cancelAnimationFrame(focused.spin);
+          clearTimeout(focused.timer);
+        }
+        focused = { category, area, parts: lastParts, angle: { x: -18, y: 28 }, zoom: 1, size: [100, 100, 100] };
+        showcase.classList.remove('moving');
+        showcase.classList.add('on');
+        container.classList.add('focusing');
+        fill();
+        if (!already) home();
+        void showcase.offsetWidth;
+        showcase.classList.add('moving');
+        aim();
+        const mine = focused;
+        mine.timer = setTimeout(() => {
+          if (focused !== mine) return;
+          showcase.classList.remove('moving');
+          spinShowcase();
+        }, calm() ? 0 : 750);
+      },
       /** states: category -> 'empty' | 'ok' | 'warn' | 'error'. powered: fans spin and lights come on. */
       update(parts, states, powered) {
         build(parts, states);
         drawLabels(parts, states);
         container.classList.toggle('powered', powered);
+        lastParts = parts;
         layout();
+        if (focused) {
+          focused.parts = parts;
+          fill();
+          aim();
+        }
       },
       highlight,
       reset() {

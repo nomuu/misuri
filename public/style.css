@@ -16,7 +16,8 @@ button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.top { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px var(--gutter); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+/* Only the page header: 3D faces also use the class "top". */
+header.top { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px var(--gutter); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .top-actions { display: flex; align-items: center; gap: 10px; }
 .brand span { line-height: 1.1; }
 .brand small { display: block; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
@@ -157,7 +158,7 @@ dialog summary { cursor: pointer; margin-bottom: 8px; }
   .presets > span { display: none; }
 }
 @media (max-width: 1080px) {
-  .top { flex-wrap: wrap; row-gap: 8px; }
+  header.top { flex-wrap: wrap; row-gap: 8px; }
   .nav-tools { order: 3; flex: 1 0 100%; flex-wrap: nowrap; justify-content: safe center; gap: 10px; overflow-x: auto; padding: 2px 0; scrollbar-width: none; }
   .nav-tools > * { flex: none; }
 }
@@ -454,3 +455,59 @@ dialog summary { cursor: pointer; margin-bottom: 8px; }
 .legend-number { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; font-weight: 800; }
 .legend-row > div:last-child { min-width: 0; }
 @media (prefers-reduced-motion: reduce) { .drop, .powered .rotor, .powered .pump-ring, .powered .lightbar .face { animation: none !important; } }
+
+/* ---------- A part taken out of the PC ---------- */
+.veil { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .45s; background: radial-gradient(70% 60% at 50% 45%, #141a33cc, #05070fee); }
+.focusing .veil { opacity: 1; }
+.scene.showcase { display: none; pointer-events: none; }
+.scene.showcase.on { display: block; }
+.showcase.moving { transition: left .7s cubic-bezier(.22, .8, .24, 1), top .7s cubic-bezier(.22, .8, .24, 1), transform .7s cubic-bezier(.22, .8, .24, 1); }
+.pivot { position: absolute; transform-style: preserve-3d; }
+.showcase .obj, .showcase .shell { pointer-events: none; }
+.showcase .cables { display: none; }
+/* The part is missing from the PC while it is out. */
+.scene .obj.taken, .scene.taken { visibility: hidden; }
+.obj .rear { background: #161b30; box-shadow: inset 0 0 0 1px #414a72; }
+.showcase-name { position: absolute; z-index: 1; transform: translateX(-50%); width: max-content; padding: 8px 18px; border-radius: 12px; border: 1px solid #ffffff22; background: #11162bd9; color: #eef0fb; text-align: center; pointer-events: none; opacity: 0; transition: opacity .35s .3s; }
+.showcase-name .tag-title { color: #67e8f9; }
+.showcase-name .tag-text { font-size: 15px; }
+.focusing .showcase-name { opacity: 1; }
+.focusing .leaders, .focusing .overlay, .focusing ~ .view-hint { display: none; }
+.focusing .legend { visibility: hidden; }
+
+/* ---------- The choosing panel on the right ---------- */
+#picker { position: fixed; z-index: 6; top: var(--header, 61px); right: 0; bottom: 0; left: auto; width: clamp(340px, 31vw, 500px); height: auto; max-width: 100vw; max-height: none; margin: 0; padding: 16px; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: -18px 0 44px #0007; animation: slide-in .4s cubic-bezier(.22, .8, .24, 1); }
+#picker[open] { gap: 9px; }
+@keyframes slide-in { from { transform: translateX(104%); } to { transform: none; } }
+.part-tabs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; flex: none; }
+.part-tabs button { display: grid; place-items: center; height: 38px; padding: 0; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
+.part-tabs button:hover { border-color: var(--accent); color: var(--text); }
+.part-tabs button.on { border-color: transparent; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+.part-tabs svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.current-list { display: flex; flex-direction: column; gap: 6px; flex: none; max-height: 26vh; overflow: auto; }
+.current-list:empty { display: none; }
+#picker .options { min-height: 120px; }
+.option.chosen { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+#picker .done { flex: none; width: 100%; }
+body.picking #toast { left: 34%; }
+/* Narrow screens: the panel rises from the bottom, below the part. */
+@media (max-width: 960px) {
+  #picker { top: auto; left: 0; width: 100%; height: 52vh; height: 52dvh; padding: 10px 12px; border-left: 0; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -14px 40px #0008; animation-name: slide-up; }
+  .current-list { max-height: 11vh; }
+  .current { padding: 6px 10px; }
+  .current .muted, .current-title, .showcase-name { display: none; }
+  #picker[open] { gap: 7px; }
+  #picker .picker-head h2 { font-size: 16px; }
+  #picker .picker-head .icon-btn { height: 32px; min-width: 32px; }
+  #picker input[type="search"] { padding: 7px 13px; }
+  #picker .chip { padding: 3px 11px; }
+  .part-tabs button { height: 34px; }
+  #picker .brands { flex-wrap: nowrap; flex: none; overflow-x: auto; scrollbar-width: none; }
+  #picker .brands > * { flex: none; }
+  #picker .done { display: none; }
+  /* Room to scroll the 3D view above the panel. */
+  body.picking { padding-bottom: 54vh; }
+  body.picking #toast { left: 50%; }
+}
+@keyframes slide-up { from { transform: translateY(104%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { #picker { animation: none; } .showcase.moving { transition: none; } }

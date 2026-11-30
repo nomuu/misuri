@@ -176,30 +176,38 @@ const picker = $('#picker');
 /** Puts the keyboard back on the label of the part that was just changed. */
 const focusPart = (category) => $(`.tag[data-cat="${category}"]`)?.focus({ preventScroll: true });
 
+/** Rebuilds the open panel after the build changes. */
+let refreshPicker = null;
+let pickerCategory = null;
+
 /** What is chosen now, each with a button to take it out of the build. */
 function currentParts(category) {
   return chosenIn(category, ENGINE.resolve(build, DATA)).map((p, index) => el('div', { class: 'current' },
     el('div', {}, el('span', { class: 'current-title' }, t('selected')), el('b', {}, p.name), specLine(category, p)),
     el('button', {
       class: 'btn danger', 'aria-label': `${t('remove')}: ${p.name}`,
-      onclick: () => {
-        picker.close();
-        update({ ...build, [category]: category === 'storage' ? build.storage.filter((_, i) => i !== index) : null });
-        // Stay here while there are more drives to manage.
-        if (category === 'storage' && build.storage.length) openPicker(category);
-        else focusPart(category);
-      },
+      onclick: () => update({ ...build, [category]: category === 'storage' ? build.storage.filter((_, i) => i !== index) : null }),
     }, t('remove'))));
+}
+
+/** The part of the 3D stage that the panel does not cover. */
+function freeArea() {
+  const stage = $('.viewport').getBoundingClientRect();
+  // The offset values ignore the slide-in animation, so the target does not jump.
+  const panel = { left: picker.offsetLeft, top: picker.offsetTop, width: picker.offsetWidth };
+  const top = Math.max(0, $('header.top').getBoundingClientRect().bottom - stage.top);
+  let width = stage.width;
+  let bottom = Math.min(stage.height, window.innerHeight - stage.top);
+  // A panel at the side narrows the stage; one at the bottom shortens it.
+  if (panel.width < window.innerWidth * 0.8) width = Math.min(width, panel.left - stage.left);
+  else bottom = Math.min(bottom, panel.top - stage.top);
+  return { x: 0, y: top, width: Math.max(200, width), height: Math.max(180, bottom - top) };
 }
 
 function openPicker(category) {
   const list = el('div', { class: 'options' });
   const search = el('input', { type: 'search', placeholder: t('searchParts'), 'aria-label': t('searchParts') });
   const only = el('input', { type: 'checkbox', checked: store.get('compatibleOnly', false) });
-  // When replacing a part, judge candidates against the build without the old one.
-  const base = category === 'storage'
-    ? { ...build, storage: build.storage.length >= MAX_DRIVES ? build.storage.slice(0, -1) : build.storage }
-    : { ...build, [category]: null };
 
   // Long lists get one button per brand.
   const brandOf = (p) => p.name.split(' ')[0];
@@ -223,6 +231,10 @@ function openPicker(category) {
   const squash = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
   const fill = () => {
+    // When replacing a part, judge candidates against the build without the old one.
+    const base = category === 'storage'
+      ? { ...build, storage: build.storage.length >= MAX_DRIVES ? build.storage.slice(0, -1) : build.storage }
+      : { ...build, [category]: null };
     const words = search.value.split(/\s+/).map(squash).filter(Boolean);
     const rows = DATA.parts[category]
       .filter((p) => !brand || brandOf(p) === brand)
@@ -237,17 +249,16 @@ function openPicker(category) {
     count.textContent = t('partCount', { n: rows.length });
     list.replaceChildren(...(rows.length ? rows.map(({ p, problems }) => {
       const isChosen = category !== 'storage' && build[category] === p.id;
-      return el('div', { class: 'option' + (problems.length ? ' bad' : '') },
+      return el('div', { class: 'option' + (problems.length ? ' bad' : '') + (isChosen ? ' chosen' : '') },
         el('div', {},
           el('b', {}, p.name),
           specLine(category, p),
           problems.length ? el('span', { class: 'why' }, `${t('incompatible')}: ${t(`msg_${problems[0].key}`, problems[0].vars)}`) : null),
         el('button', {
-          class: 'btn' + (isChosen ? ' on' : ''),
+          class: 'btn' + (isChosen ? ' on' : ''), 'data-part': p.id,
           onclick: () => {
-            picker.close();
             update({ ...base, [category]: category === 'storage' ? [...base.storage, p.id] : p.id });
-            focusPart(category);
+            list.querySelector(`[data-part="${p.id}"]`)?.focus({ preventScroll: true });
             toast(`${t(`cat_${category}`)}: ${p.name}`);
           },
         }, t(isChosen ? 'selected' : 'select')));
@@ -256,25 +267,60 @@ function openPicker(category) {
   search.addEventListener('input', fill);
   only.addEventListener('change', () => { store.set('compatibleOnly', only.checked); fill(); });
 
+  const current = el('div', { class: 'current-list' });
+  // Quick switch to any other part without closing the panel.
+  const tabs = el('nav', { class: 'part-tabs', 'aria-label': t('pdfParts') }, CATEGORIES.map((c) => el('button', {
+    class: c === category ? 'on' : '', title: t(`cat_${c}`), 'aria-label': t(`cat_${c}`), 'aria-pressed': String(c === category),
+    onclick: () => { openPicker(c); $('.part-tabs .on', picker).focus(); },
+  }, icon(c))));
+
   picker.replaceChildren(...[
     el('div', { class: 'picker-head' },
       el('h2', { id: 'picker-title' }, t(`cat_${category}`)),
       el('button', { class: 'icon-btn', 'aria-label': t('close'), title: t('close'), onclick: () => picker.close() }, '✕')),
-    ...currentParts(category),
+    tabs,
+    current,
     search,
     brands.length ? brandBar : null,
     sizes.length ? vramBar : null,
     el('label', { class: 'check' }, only, t('compatibleOnly')),
     count,
     list,
+    el('button', { class: 'btn primary done', onclick: () => picker.close() }, t('done')),
   ].filter(Boolean));
   if (brands.length) drawBrands();
   if (sizes.length) drawSizes();
-  fill();
-  picker.showModal();
+
+  pickerCategory = category;
+  refreshPicker = () => {
+    const position = list.scrollTop;
+    current.replaceChildren(...currentParts(category));
+    fill();
+    list.scrollTop = position;
+  };
+  refreshPicker();
+  if (!picker.open) {
+    // Bring the 3D view into sight before the part flies out of it.
+    // Small screens have no room to spare, so the stage itself goes to the top.
+    const stage = $(window.innerWidth > 960 ? '.view-card' : '.viewport');
+    const gap = stage.getBoundingClientRect().top - $('header.top').offsetHeight - 8;
+    if (Math.abs(gap) > 4) window.scrollBy({ top: gap, behavior: 'instant' });
+    picker.show();
+  }
+  document.body.classList.add('picking');
+  scene.focus(category, freeArea);
 }
-// Clicking the dimmed area outside the dialog closes it.
-picker.addEventListener('click', (e) => { if (e.target === picker) picker.close(); });
+picker.addEventListener('close', () => {
+  // A panel reopened at once has already replaced this one.
+  if (picker.open) return;
+  refreshPicker = null;
+  document.body.classList.remove('picking');
+  scene.focus(null);
+  focusPart(pickerCategory);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && picker.open && !$('#detector').open) picker.close();
+});
 
 /* ---------- Summary ---------- */
 function renderSummary(parts, issues) {
@@ -473,6 +519,7 @@ function render() {
   renderViewer(parts, issues, states);
   renderSummary(parts, issues);
   renderActions(parts);
+  refreshPicker?.();
   $('#presets').replaceChildren(...DATA.presets.map((preset) => el('button', {
     class: 'chip', onclick: () => update(clean(preset.build)),
   }, t(`preset_${preset.id}`))));
@@ -586,6 +633,8 @@ const prefGroup = (title, name, current, options, onPick) => el('fieldset', {}, 
 
 /** Applies a language to the whole page, then rebuilds the settings menu. */
 function applyLanguage(code) {
+  // The open panel is written in the old language, so close it.
+  if (picker.open) picker.close();
   const lang = setLanguage(code);
   document.documentElement.lang = lang;
   prefsButton.title = t('settings');
@@ -623,7 +672,7 @@ window.addEventListener('hashchange', () => {
 // The 3D view sticks just below the header, whose height depends on the screen and language.
 new ResizeObserver(([entry]) => {
   document.documentElement.style.setProperty('--header', `${entry.target.offsetHeight}px`);
-}).observe($('.top'));
+}).observe($('header.top'));
 
 $('#year').textContent = new Date().getFullYear();
 $('#to-top').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
