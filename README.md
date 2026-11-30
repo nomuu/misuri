@@ -48,6 +48,8 @@ Each chosen part can have a price (or a price range) and a link to where it was 
 
 Edit `public/data.js`, then run `node --test`.
 
+After changing any script or style, run `node stamp.js` before committing. It updates the version in each address so visitors get the new files at once (the tests fail if it was forgotten).
+
 ## Accuracy
 
 CPUs and graphics cards use typical reference specifications; card length and power connectors differ between brands. Boards, coolers, memory, drives, power supplies and cases are typical classes, not specific products. FPS figures come from a simple model based on relative scores. They are estimates, not benchmarks. Prices are not included.

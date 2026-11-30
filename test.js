@@ -137,6 +137,13 @@ test('typed prices are cleaned and added up', () => {
   assert.deepStrictEqual(total, { low: 200.1, high: 240.1, priced: 3, total: 4 });
 });
 
+test('every script and style address carries the current version', () => {
+  const { stamped, PAGE } = require('./stamp.js');
+  const html = fs.readFileSync(PAGE, 'utf8');
+  assert.strictEqual(html, stamped(html), 'run: node stamp.js');
+  assert.ok((html.match(/[?]v=[0-9a-f]{8}"/g) || []).length >= 8);
+});
+
 test('the PDF file is well formed', () => {
   const page = { jpeg: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9), width: 1, height: 1, links: [{ x: 1, y: 2, w: 3, h: 4, url: 'https://example.com/a(b)' }] };
   const file = Buffer.from(REPORT.buildPdf([page, page])).toString('latin1');

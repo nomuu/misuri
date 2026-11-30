@@ -1,4 +1,5 @@
 server.js
 *.bat
 test.js
+stamp.js
 .claude
