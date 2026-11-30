@@ -377,7 +377,7 @@ function renderSummary(parts, issues) {
 }
 
 /* ---------- PDF build sheet ---------- */
-const SITE = 'https://misuri-three.vercel.app';
+const SITE = 'https://misuri.imronaldmendoza.com';
 
 /** Everything printed on the sheet, in the current language. */
 function reportModel(logo) {

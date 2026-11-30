@@ -2,6 +2,8 @@
 
 Pick PC parts, check whether they fit together, and estimate gaming performance.
 
+Live at https://misuri.imronaldmendoza.com
+
 ## Running it
 
 - **On this computer:** double-click `start.bat`, or run `node server.js`, then open http://localhost:4747
