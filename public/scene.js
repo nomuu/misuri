@@ -538,23 +538,40 @@
       const ramStart = Math.min(cx + 74, bx + bw - 12 - (Math.max(slots, sticks) - 1) * 13);
       const gpuY = by + bh * 0.68;
       const m2Spots = [0.52, 0.86, 0.95, 0.08];
+      const chipset = parts.board?.chipset || '';
+      const tier = /^[AH]/.test(chipset) ? 'entry' : /^[XZ]/.test(chipset) ? 'high' : 'mid';
+      const socketType = parts.board?.socket || parts.cpu?.socket || 'AM5';
+      // Processor size in px (1mm = 1.45px). Intel desktop chips since LGA1700 are oblong and stand upright.
+      const chip = { AM5: { w: 58, h: 58 }, AM4: { w: 58, h: 58 }, LGA1851: { w: 54, h: 65 }, LGA1700: { w: 54, h: 65 } }[socketType] || { w: 54, h: 54 };
 
       if (parts.board) {
-        const g = part('board', 'board', bx + bw / 2, by + bh / 2, back + 6, { lift: 18, anchor: [-bw * 0.4, bh * 0.38, 5] });
+        const g = part('board', `board tier-${tier}`, bx + bw / 2, by + bh / 2, back + 6, { lift: 18, anchor: [-bw * 0.4, bh * 0.38, 5] });
         // Positions below are measured from the top left corner of the board.
         const U = (u) => u - bw / 2;
         const V = (v) => v - bh / 2;
         block(g, 'pcb', 0, 0, 0, bw, bh, 5, { front: circuitArt(bw, bh) });
-        block(g, 'shroud', U(bw * 0.085), V(bh * 0.24), 15, bw * 0.13, bh * 0.42, 24, { front: [div('accent-line'), div('shroud-name', 'MISURI')] });
-        block(g, 'sink', U(bw * 0.41), V(bh * 0.055), 11, bw * 0.4, bh * 0.065, 16);
+        // Entry boards (A320, H610...) have bare power parts; B boards a heatsink; X and Z boards more and bigger ones.
+        if (tier !== 'entry') block(g, 'shroud', U(bw * 0.085), V(bh * 0.24), 15, bw * 0.13, bh * 0.42, 24, { front: [div('accent-line'), div('shroud-name', 'MISURI')] });
+        else block(g, 'io-ports', U(bw * 0.04), V(bh * 0.24), 10, bw * 0.06, bh * 0.4, 16);
         for (let i = 0; i < 7; i++) block(g, 'capacitor', U(bw * 0.19), V(bh * 0.13 + i * bh * 0.045), 7, 7, 7, 9);
         for (let i = 0; i < 8; i++) block(g, 'choke', U(bw * 0.24 + i * bw * 0.047), V(bh * 0.115), 6, 9, 9, 7);
-        flat(g, 'socket', U(cx - bx), V(cy - by), 3.5, 74, 74);
+        if (tier !== 'entry') block(g, 'sink', U(bw * 0.41), V(bh * 0.08), 13, bw * 0.4, bh * 0.07, tier === 'high' ? 22 : 16);
+        if (tier === 'high') block(g, 'sink', U(bw * 0.2), V(bh * 0.3), 13, bw * 0.06, bh * 0.36, 22);
+        // The socket matches the processor: AM4 is a white socket for a CPU with pins,
+        // the others a metal frame with a lever that holds the CPU down.
+        const lga = socketType !== 'AM4';
+        flat(g, `socket ${lga ? 'lga' : 'pga'}`, U(cx - bx), V(cy - by), 3.5, chip.w + 14, chip.h + 14);
+        block(g, 'socket-lever', U(cx - bx + chip.w / 2 + 11), V(cy - by), 5, 3, chip.h + 10, 3);
         for (let i = 0; i < slots; i++) block(g, 'dimm', U(ramStart - bx + i * 13), V(cy - by + 4), 5, 6, rh + 14, 5);
         block(g, 'connector', U(bw * 0.965), V(bh * 0.34), 9, 12, bh * 0.2, 13);
         block(g, 'connector', U(bw * 0.2), V(bh * 0.03), 9, 30, 10, 12);
-        for (const v of [0.68, 0.915]) block(g, 'pcie', U(bw * 0.41), V(bh * v), 6, bw * 0.66, 7, 7);
-        for (const v of m2Spots.slice(0, parts.board.m2)) flat(g, 'm2-slot', U(cx - bx - 6), V(bh * v), 3.4, 82, 15);
+        // Mini-ITX has one card slot, Micro-ATX two, ATX three.
+        for (const v of { ITX: [0.68], mATX: [0.68, 0.915], ATX: [0.68, 0.8, 0.915] }[form]) block(g, v === 0.8 ? 'pcie short' : 'pcie', U(v === 0.8 ? bw * 0.2 : bw * 0.41), V(bh * v), 6, v === 0.8 ? bw * 0.12 : bw * 0.66, 7, 7);
+        m2Spots.slice(0, parts.board.m2).forEach((v, i) => {
+          flat(g, 'm2-slot', U(cx - bx - 6), V(bh * v), 3.4, 82, 15);
+          // Better boards cover their extra M.2 slots with heatsinks.
+          if (i > 0 && tier !== 'entry') block(g, 'm2-cover', U(cx - bx - 6), V(bh * v), 12, 88, 18, 5, { front: div('accent-line') });
+        });
         block(g, 'chipset', U(bw * 0.81), V(bh * 0.82), 9, bw * 0.22, bh * 0.15, 12, { front: [div('accent-line'), div('chipset-name', parts.board.chipset)] });
         // SATA ports sit low on the edge, clear of the graphics card.
         for (let i = 0; i < 3; i++) block(g, 'sata', U(bw * 0.955), V(bh * 0.885 + i * 11), 8, 13, 9, 11);
@@ -563,12 +580,20 @@
 
       /* Processor */
       if (parts.cpu) {
-        const maker = parts.cpu.name.startsWith('AMD') ? 'amd' : 'intel';
-        const g = part('cpu', `cpu ${maker}`, cx, cy, surface + 3, { lift: 62, anchor: [-24, -21, 6] });
-        block(g, 'substrate', 0, 0, 0, 58, 58, 4);
-        block(g, 'ihs', 0, 0, 4, 46, 46, 5, { front: [div('chip-brand', maker === 'amd' ? 'AMD' : 'intel'), div('chip-name', maker === 'amd' ? 'RYZEN' : parts.cpu.name.includes('Ultra') ? 'ULTRA' : 'CORE')] });
-        flat(g, 'pin-one', -24, 24, 2.6, 7, 7);
-      } else ghost('cpu', cx, cy, surface + 4, 58, 58, 7, [-24, -21, 4], 62);
+        const p = parts.cpu;
+        const maker = p.name.startsWith('AMD') ? 'amd' : 'intel';
+        const g = part('cpu', `cpu ${maker} socket-${p.socket.toLowerCase()}`, cx, cy, surface + 3, { lift: 62, anchor: [-chip.w * 0.41, -chip.h * 0.36, 6] });
+        // AM4 chips carry their pins underneath; the others have flat pads.
+        block(g, 'substrate', 0, 0, 0, chip.w, chip.h, 4, { bottom: div(p.socket === 'AM4' ? 'cpu-pins' : 'cpu-pads') });
+        // The metal lid: AM5 has cut-outs on its sides, Intel lids have notches.
+        const family = p.name.match(/Ryzen (\d)|Core (Ultra \d|i\d)|(Pentium|Athlon)/);
+        const series = family ? (family[1] ? `RYZEN ${family[1]}` : family[2] ? `CORE ${family[2].replace('Ultra', 'ULTRA')}` : family[3].toUpperCase()) : '';
+        const model = p.name.replace(/ Plus$/, '').split(/[\s-]/).pop();
+        block(g, `ihs ${p.socket === 'AM5' ? 'octopus' : p.socket.startsWith('LGA') ? 'notched' : 'plain'}`, 0, 0, 4, chip.w - 12, chip.h - 12, 5, {
+          front: [div('chip-brand', maker === 'amd' ? 'AMD' : 'intel'), div('chip-name', series), div('chip-model', model)],
+        });
+        flat(g, 'pin-one', -chip.w / 2 + 5, chip.h / 2 - 5, 2.6, 7, 7);
+      } else ghost('cpu', cx, cy, surface + 4, chip.w, chip.h, 7, [-chip.w * 0.41, -chip.h * 0.36, 4], 62);
 
       /* Cooler */
       const cooler = parts.cooler;
@@ -619,10 +644,12 @@
         }
       } else if (cooler) {
         const low = cooler.id === 'low';
-        const [cw, cd] = low ? [96, 34] : [84, 30];
-        const g = part('cooler', 'flat-cooler', cx, cy, surface + 9, { lift: 150, anchor: [-cw / 2 + 6, cw * 0.34, cd + 2] });
+        // In the box: AMD's Wraith (round black shroud) or Intel's Laminar (round, with a ring).
+        const maker = parts.cpu?.name.startsWith('Intel') ? 'intel' : 'amd';
+        const [cw, cd] = low ? [96, 34] : maker === 'intel' ? [82, 30] : [92, 34];
+        const g = part('cooler', `flat-cooler ${low ? 'low' : `stock stock-${maker}`}`, cx, cy, surface + 9, { lift: 150, anchor: [-cw / 2 + 6, cw * 0.34, cd + 2] });
         for (let i = 0; i < 5; i++) flat(g, low ? 'fin' : 'fin round', 0, 0, 3 + i * ((cd - 16) / 4), cw - 4, cw - 4);
-        block(g, 'fan-body', 0, 0, cd - 6, cw, cw, 14, { front: fan(cw - 2, { frame: low }) });
+        block(g, 'fan-body', 0, 0, cd - 6, cw, cw, 14, { front: [fan(cw - 2, { frame: low }), ...(low ? [] : [div('stock-ring'), div('stock-logo', maker === 'amd' ? 'AMD' : 'intel')])] });
       } else if (parts.cpu) {
         ghost('cooler', cx, cy, surface + 44, 84, 84, 56, [-34, 28, 30], 150);
       } else {
@@ -637,10 +664,20 @@
         const x = ramStart + slot * 13;
         const anchor = i === sticks - 1 ? [3, -rh * 0.22, 36] : undefined;
         if (parts.ram) {
-          const g = part('ram', 'ram', x, cy + 4, surface + 4, { lift: 105, anchor });
-          block(g, 'ram-board', 0, 0, 4, 4, rh + 4, 8);
-          block(g, 'spreader', 0, 0, 20, 9, rh, 26);
-          block(g, 'lightbar', 0, 0, 35, 8, rh - 8, 5);
+          // Slow DDR4 sticks are usually bare boards; faster kits have heat spreaders, and the fastest a light bar.
+          const { memory, speed } = parts.ram;
+          const bare = memory === 'DDR4' && speed <= 2666;
+          const lit = speed >= (memory === 'DDR5' ? 6000 : 3600);
+          const g = part('ram', `ram ${memory.toLowerCase()}${bare ? ' bare' : ''}`, x, cy + 4, surface + 4, { lift: 105, anchor });
+          const label = div('ram-label', `${parts.ram.size / sticks}GB ${memory}-${speed}`);
+          if (bare) {
+            // The memory chips sit on the board itself; DDR5 also has its own power chip.
+            block(g, 'ram-board', 0, 0, 16, 3, rh + 4, 32, { left: [div('ram-chips'), label] });
+          } else {
+            block(g, 'ram-board', 0, 0, 4, 4, rh + 4, 8);
+            block(g, 'spreader', 0, 0, 20, 9, rh, lit ? 26 : 30, { left: label });
+            if (lit) block(g, 'lightbar', 0, 0, 35, 8, rh - 8, 5);
+          }
         } else ghost('ram', x, cy + 4, surface + 18, 8, rh, 34, anchor ? [3, -rh * 0.22, 19] : undefined, 105);
       }
 
@@ -675,21 +712,33 @@
 
       /* Storage: M.2 sticks on the board, larger drives in the bay by the front. */
       let m2 = 0;
-      let bay = 0;
+      // Drives stack up from the floor of the bay; each keeps its place for its cables.
+      let floor = H / 2 - 8;
+      const bays = [];
       let first = true;
       for (const drive of parts.storage) {
         const lead = first;
         first = false;
         if (drive.type === 'm2') {
           const g = part('storage', 'm2', cx - 6, by + bh * m2Spots[m2++ % 4], surface + 2, { lift: 78, anchor: lead ? [34, 0, 8] : undefined });
-          block(g, 'm2-board', 0, 0, 1, 78, 13, 3);
-          for (const x of [-17, 8]) block(g, 'memory-chip', x, 0, 4, 20, 10, 3);
-          block(g, 'controller', 28, 0, 4, 9, 9, 3);
+          // A 2280 stick (80mm): controller, memory chips and a label with its size.
+          block(g, 'm2-board', 0, 0, 1, 67, 13, 3, { front: div('m2-label', drive.name.split(' ')[0]) });
+          for (const x of [-10, 10]) block(g, 'memory-chip', x, 0, 4, 15, 10, 3);
+          block(g, 'controller', -26, 0, 4, 9, 9, 3);
+          // PCIe 5.0 drives run hot and come with a heatsink.
+          if (drive.gen === 5) block(g, 'm2-heatsink', 4, 0, 9, 70, 14, 8);
         } else {
-          const g = part('storage', `drive ${drive.type}`, W / 2 - 70, H / 2 - 18 - bay++ * 28, 6, { lift: 90, anchor: lead ? [40, 0, D * 0.29] : undefined });
-          block(g, 'enclosure', 0, 0, 0, 96, 22, D * 0.55, {
-            front: div('drive-name', drive.type === 'hdd' ? 'HDD' : 'SSD'),
-            top: div('drive-sticker', drive.type === 'hdd' ? 'HARD DRIVE' : 'SOLID STATE'),
+          // 3.5-inch hard drive (147 x 102 x 26mm) or 2.5-inch SSD (100 x 70 x 7mm).
+          const hdd = drive.type === 'hdd';
+          const [w, h, d] = hdd ? [123, 22, 85] : [84, 6, 59];
+          const x = W / 2 - 22 - w / 2;
+          const y = floor - h / 2;
+          floor -= h + 7;
+          bays.push({ x, y, w });
+          const g = part('storage', `drive ${drive.type}`, x, y, 6, { lift: 90, anchor: lead ? [w * 0.4, 0, d / 2] : undefined });
+          block(g, 'enclosure', 0, 0, 0, w, h, d, {
+            front: div('drive-name', hdd ? 'HDD' : ''),
+            top: [div('drive-sticker', `${drive.name.split(' ')[0]} ${hdd ? 'HARD DRIVE' : 'SSD'}`), ...(hdd ? [div('hdd-holes')] : [])],
           });
         }
       }
@@ -701,14 +750,19 @@
       const psuX = L + 10 + psuWidth / 2;
       const psuY = H / 2 - 40;
       if (parts.psu) {
-        const g = part('psu', 'psu', psuX, psuY, -6, { lift: 120, anchor: [-psuWidth * 0.36, -7, psuDepth / 2 + 1] });
         const rating = parts.psu.name.match(/80\+ (\w+)/)?.[1];
+        const modular = /Gold|Platinum|Titanium/.test(rating || '');
+        const g = part('psu', `psu ${modular ? 'modular' : 'fixed'} rating-${rating?.toLowerCase() || 'none'}`, psuX, psuY, -6, { lift: 120, anchor: [-psuWidth * 0.36, -7, psuDepth / 2 + 1] });
         const grill = div('grill');
         grill.append(fan(Math.min(psuWidth - 24, psuDepth - 24), { frame: false }), div('grill-wires'));
-        block(g, 'housing', 0, 0, 0, psuWidth, 70, psuDepth, {
-          front: [div('psu-watts', `${parts.psu.watts}W`), div(`psu-badge ${rating?.toLowerCase() || 'none'}`, rating ? `80+ ${rating}` : parts.psu.form)],
+        // ATX is 150 x 86mm, SFX 125 x 63.5mm. Gold and better units are usually modular
+        // (sockets on the back for each cable); cheaper ones have their cables fixed in a bundle.
+        const psuTall = parts.psu.form === 'SFX' ? 54 : 70;
+        block(g, 'housing', 0, (70 - psuTall) / 2, 0, psuWidth, psuTall, psuDepth, {
+          front: [div('psu-watts', `${parts.psu.watts}W`), div(`psu-badge ${rating?.toLowerCase() || 'none'}`, rating ? `80+ ${rating}` : 'NO 80+')],
           top: grill,
           left: [div('socket-ac'), div('switch')],
+          right: modular ? [div('modular-sockets')] : [div('cable-bundle')],
         });
       } else ghost('psu', psuX, psuY, -6, psuWidth, 70, psuDepth, [-psuWidth * 0.36, -7, psuDepth / 2 + 1], 120);
 
@@ -762,9 +816,8 @@
         }
       }
       // Every SATA drive gets a data cable to the board and a power cable.
-      parts.storage.filter((drive) => drive.type !== 'm2').forEach((drive, i) => {
-        const y = H / 2 - 18 - i * 28;
-        const face = W / 2 - 70 - 48;
+      bays.forEach(({ x, y, w }, i) => {
+        const face = x - w / 2;
         if (parts.board && i < parts.board.sata) {
           const port = [bx + bw * 0.955 + 7, by + bh * 0.885 + (i % 3) * 11, surface + 6];
           cable(wires, 'sata-data', { from: [face, y, -14], out: [face - 11, y, -14], into: [port[0] + 13, port[1], surface + 6], to: port }, 4);
@@ -818,10 +871,19 @@
       for (const x of [L + 34, W / 2 - 34]) for (const z of [back + 26, -back - 26]) block(shell, 'foot', x, H / 2 + 10, z, 38, 12, 22);
       block(shell, 'power-button', W / 2 - 30, T - 6, -back - 26, 18, 6, 18);
 
-      const frontFans = parts.case.id === 'itx' ? 2 : 3;
-      const fanSize = Math.min(D - 44, (H - 60) / frontFans);
+      // How these cases usually come: compact ones with two front fans, budget towers with two plain fans,
+      // airflow towers with three behind a mesh front, full towers with three big front fans and two on top.
+      const frontFans = { itx: 2, matx: 2, budget: 2, airflow: 3, full: 3 }[parts.case.id] || 3;
+      const fanSize = Math.min(D - 44, (H - 60) / 3);
+      if (parts.case.id === 'full') {
+        for (const x of [-0.12, 0.2]) {
+          const top = plane(fanSize * 0.9, fanSize * 0.9, move(x * W, T + 6, 0, 'rotateX(90deg)'), 'mount');
+          top.append(fan(fanSize * 0.9));
+          shell.append(top);
+        }
+      }
       for (let i = 0; i < frontFans; i++) {
-        const mount = plane(fanSize, fanSize, move(W / 2 - 6, (i - (frontFans - 1) / 2) * (fanSize + 6), 0, 'rotateY(-90deg)'), 'mount');
+        const mount = plane(fanSize, fanSize, move(W / 2 - 6, (i - (frontFans - 1) / 2) * (fanSize + 6), 0, 'rotateY(-90deg)'), parts.case.id === 'budget' ? 'mount plain-fan' : 'mount');
         mount.append(fan(fanSize));
         shell.append(mount);
       }

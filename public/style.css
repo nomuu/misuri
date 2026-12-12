@@ -564,3 +564,53 @@ body.picking #toast { left: 34%; }
 #picker { overflow-y: auto; }
 #picker .options { flex: 1 0 220px; }
 @media (max-width: 960px) { #picker .options { flex-basis: 160px; } }
+
+/* ---------- Closer to the real parts ---------- */
+/* Socket: AM4 is a white socket with holes for the CPU's pins; LGA a metal frame that clamps the chip. */
+.board .socket.pga { background: radial-gradient(circle, #1a1f30 30%, transparent 36%) 0 0 / 4px 4px, #e9ecf4; border-color: #f5f7fc; }
+.board .socket.lga { background: radial-gradient(circle, #c9a94e 26%, transparent 32%) 0 0 / 4px 4px, #1c232f; border: 4px solid #b9c1d6; box-shadow: 0 0 0 2px #59627d, inset 0 0 0 3px #7c86a3; }
+.obj .socket-lever .face { background: linear-gradient(90deg, #e1e5f0, #8b93ad); }
+.obj .io-ports .face { background: linear-gradient(#c3cbe0, #6b759c); }
+.board.tier-high .sink .face { background: repeating-linear-gradient(90deg, #d8deef 0 2px, #2d3350 2px 4px); }
+.board.tier-high .shroud .face { background: linear-gradient(160deg, #474f72, #10131f); }
+.obj .m2-cover .face { background: linear-gradient(135deg, #59638c, #1d2238); }
+.obj .m2-cover .front { background: repeating-linear-gradient(90deg, #6c77a6 0 2px, #262d48 2px 6px); }
+.obj .pcie.short .front { background: linear-gradient(#aab4d4 0 1px, #05070f 1px 5px, #aab4d4 5px); }
+
+/* Processor lid: name and model printed on it, AM5's cut-outs, Intel's notches. */
+.chip-model { color: #2a3047; font: 800 8px/1.2 Consolas, monospace; }
+.cpu .ihs.octopus .front { clip-path: polygon(0 0, 100% 0, 100% 22%, 92% 22%, 92% 38%, 100% 38%, 100% 62%, 92% 62%, 92% 78%, 100% 78%, 100% 100%, 0 100%, 0 78%, 8% 78%, 8% 62%, 0 62%, 0 38%, 8% 38%, 8% 22%, 0 22%); }
+.cpu .ihs.notched .front { clip-path: polygon(0 0, 100% 0, 100% 44%, 96% 44%, 96% 56%, 100% 56%, 100% 100%, 0 100%, 0 56%, 4% 56%, 4% 44%, 0 44%); }
+.cpu .ihs.plain .front { border-radius: 3px; }
+.cpu-pins { position: absolute; inset: 6px; background: radial-gradient(circle, #e9c46a 30%, transparent 40%) 0 0 / 3px 3px; }
+.cpu-pads { position: absolute; inset: 6px; background: radial-gradient(circle, #e9c46a 25%, transparent 32%) 0 0 / 3px 3px; }
+
+/* Coolers in the box: AMD Wraith is a black shroud, Intel Laminar has a blue-grey ring. */
+.flat-cooler.stock-amd .fan-body .face { background: radial-gradient(circle, transparent 60%, #0b0d14 61%); }
+.flat-cooler.stock-intel .fan-body .face { background: radial-gradient(circle, transparent 58%, #2b4a7a 59% 66%, #0d1222 67%); }
+.stock-ring { position: absolute; inset: 3px; border-radius: 50%; border: 3px solid #3c4566; pointer-events: none; }
+.stock-intel .stock-ring { border-color: #3b82f6aa; }
+.stock-logo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 1px 4px; border-radius: 3px; background: #0b0d14; color: #e5eaff; font-size: 8px; font-weight: 800; }
+.stock-amd .stock-logo { color: #f97316; }
+.stock-intel .stock-logo { color: #60a5fa; }
+
+/* Memory: bare green sticks with chips, or sticks with spreaders and their size and speed. */
+.ram.bare .ram-board .face { background: #0f5a3c; }
+.ram-chips { position: absolute; inset: 22% 6% 30%; background: linear-gradient(90deg, #0b0e19 0 70%, transparent 70%) 0 0 / 25% 100%; }
+.ram-label { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-90deg); color: #dfe5ff; font-size: 6px; font-weight: 800; letter-spacing: .06em; white-space: nowrap; pointer-events: none; }
+.ram.bare .ram-label { top: 78%; padding: 0 3px; background: #e5e9f7; color: #1b2036; }
+
+/* Drives */
+.m2-label { position: absolute; right: 18%; top: 50%; transform: translateY(-50%); padding: 0 3px; border-radius: 2px; background: #e5e9f7; color: #1b2036; font-size: 6px; font-weight: 800; }
+.obj .m2-heatsink .face { background: repeating-linear-gradient(90deg, #aab4d4 0 2px, #2d3350 2px 5px); }
+.obj.drive.sata .enclosure .face { background: linear-gradient(135deg, #2b3150, #10131f); }
+.hdd-holes { position: absolute; inset: 8%; background: radial-gradient(circle, #2b3150 25%, transparent 30%) 0 0 / 50% 50%; opacity: .5; pointer-events: none; }
+
+/* Power supply: modular sockets or a fixed bundle of cables. */
+.modular-sockets { position: absolute; inset: 18% 10%; background: linear-gradient(90deg, #05070f 0 72%, transparent 72%) 0 0 / 20% 46%; }
+.cable-bundle { position: absolute; left: 30%; top: 30%; width: 40%; height: 40%; border-radius: 50%; background: repeating-radial-gradient(circle, #05070f 0 2px, #2b3150 2px 4px); box-shadow: 0 0 0 3px #0b0d14; }
+.psu.rating-none .housing .face { background: linear-gradient(135deg, #3a3f4f, #15171f); }
+
+/* Cases: budget towers have plain fans with no lights. */
+.powered .shell .mount.plain-fan svg, .shell .mount.plain-fan svg { filter: grayscale(1) brightness(.75); }
+.shell.case-full .wall-front { background: radial-gradient(circle, #04050a 40%, transparent 44%) 0 0 / 6px 6px, linear-gradient(90deg, #10131f, #20263d); }
