@@ -132,6 +132,16 @@
     return svg;
   }
 
+  /** Where the power sockets sit along a graphics card, from its middle; .width and .small describe them. */
+  function powerPlugs(card) {
+    if (!card.pin8) return Object.assign([], { width: 0 });
+    // Founders Edition cards, and plain chips that come with one, use the small 12-pin socket.
+    const small = card.plug === '12v' || (card.v12 && !card.maker);
+    const count = small ? 1 : Math.min(card.pin8, 3);
+    const width = small ? 18 : 24;
+    return Object.assign(Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) * (width + 4)), { width, small });
+  }
+
   const shortName = (name) => name.replace(/^(NVIDIA GeForce|AMD Radeon|Intel Arc) /, '').replace(/ \(.*\)$/, '');
 
   /**
@@ -636,23 +646,29 @@
 
       /* Graphics card */
       if (parts.gpu) {
-        const length = parts.gpu.length * 0.84;
-        const brand = parts.gpu.name.split(' ')[0].toLowerCase();
-        const count = parts.gpu.length >= 280 ? 3 : parts.gpu.length >= 200 ? 2 : 1;
-        const g = part('gpu', `gpu ${brand}`, bx + 8 + length / 2, gpuY, surface + 50, { lift: 175, anchor: [length * 0.44, 0, 52] });
+        const card = parts.gpu;
+        const length = card.length * 0.84;
+        const brand = card.name.split(' ')[0].toLowerCase();
+        // Thicker cards (more slots) get a taller cooler; the board side stays put.
+        const tall = 54 + (card.slots - 2) * 16;
+        const middle = -27 + tall / 2;
+        const g = part('gpu', `gpu ${brand} ${card.look ? `look-${card.look}` : ''} fans-${card.fans}`, bx + 8 + length / 2, gpuY, surface + 50, { lift: 175, anchor: [length * 0.44, 0, 52] });
         block(g, 'gpu-board', 0, -27, -4, length - 6, 4, 94);
-        block(g, 'backplate', 0, -32, -3, length, 5, 96, { top: [div('backplate-name', shortName(parts.gpu.name)), div('accent-line')] });
-        for (let i = 0; i < 5; i++) flat(g, 'gpu-fins', 0, -2, -34 + i * 17, length - 14, 46);
+        block(g, 'backplate', 0, -32, -3, length, 5, 96, { top: [div('backplate-name', shortName(card.name)), div('accent-line')] });
+        for (let i = 0; i < 5; i++) flat(g, 'gpu-fins', 0, middle - 6, -34 + i * 17, length - 14, tall - 16);
         const cooling = div('gpu-fans');
-        const diameter = Math.min(58, (length - 14) / count);
-        for (let i = 0; i < count; i++) cooling.append(fan(diameter, { frame: false }));
-        block(g, 'shroud', 0, 4, 43, length, 62, 16, {
-          front: [div('cut cut-a'), div('cut cut-b'), cooling, div('gpu-name', shortName(parts.gpu.name))],
+        // Fans fill the cooler as on the real card; a Founders Edition leaves a gap between its two.
+        const diameter = Math.min(tall - 4, (length - 16) / card.fans - 4);
+        for (let i = 0; i < card.fans; i++) cooling.append(fan(diameter, { frame: false }));
+        const badge = card.maker && card.look !== 'fe' ? [div('gpu-maker', card.maker.toUpperCase())] : [];
+        block(g, 'shroud', 0, middle, 43, length, tall, 16, {
+          front: [div('cut cut-a'), div('cut cut-b'), cooling, ...badge, div('gpu-name', card.line ? card.line.toUpperCase() : shortName(card.name))],
           top: div('light-strip'),
         });
-        block(g, 'bracket', -length / 2 - 4, 4, 0, 6, 78, 100, { left: [div('port'), div('port'), div('port'), div('port')] });
+        block(g, 'bracket', -length / 2 - 4, middle, 0, 6, tall + 16, 100, { left: [div('port'), div('port'), div('port'), div('port')] });
         block(g, 'gold', -length * 0.22, 2, -47, length * 0.3, 8, 4);
-        if (parts.gpu.pin8) block(g, 'power-plug', length * 0.24, -39, 18, 34, 10, 20);
+        // Power sockets along the top edge: one per 8-pin cable, or the small 12-pin.
+        powerPlugs(card).forEach((x, i, all) => block(g, all.small ? 'power-plug small' : 'power-plug', length * 0.24 + x, -39, 18, all.width, 10, 20));
       } else {
         ghost('gpu', bx + 2 + 90, gpuY, surface + 40, 180, 44, 70, [72, 0, 36], 175);
       }
@@ -739,8 +755,10 @@
         }
         if (parts.gpu?.pin8) {
           const length = parts.gpu.length * 0.84;
-          const x = bx + 8 + length / 2 + length * 0.24;
-          cable(wires, 'pcie', { ...outlet(-4, 44), into: [x, gpuY - 58, surface + 68], to: [x, gpuY - 44, surface + 68] }, 6);
+          powerPlugs(parts.gpu).forEach((dx, i) => {
+            const x = bx + 8 + length / 2 + length * 0.24 + dx;
+            cable(wires, 'pcie', { ...outlet(-4 + i * 7, 44), into: [x, gpuY - 58, surface + 68], to: [x, gpuY - 44, surface + 68] }, 6);
+          });
         }
       }
       // Every SATA drive gets a data cable to the board and a power cable.

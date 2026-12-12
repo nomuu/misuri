@@ -26,12 +26,17 @@
     return null;
   }
 
-  function matchGpu(gpu, parts) {
+  function matchGpu(gpu, parts, makers = {}) {
     const model = gpuModel(gpu.name);
     if (!model) return null;
-    const same = parts.filter((p) => gpuModel(p.name) === model);
+    const same = parts.filter((p) => gpuModel(p.name) === model && !p.variant);
     // Several memory sizes share a name; pick the one closest to the detected size.
-    return same.length ? nearest(same, gpu.vram || same[0].vram, (p) => p.vram) : null;
+    const chip = same.length ? nearest(same, gpu.vram || same[0].vram, (p) => p.vram) : null;
+    if (!chip) return null;
+    // The card maker's code finds that maker's card, when only one of theirs is listed.
+    const maker = makers[String(gpu.maker || '').toUpperCase()];
+    const theirs = parts.filter((p) => p.variant && p.base === chip.id && p.maker === maker);
+    return theirs.length === 1 ? theirs[0] : chip;
   }
 
   function matchBoard(name, memory, socket, parts) {
@@ -100,7 +105,7 @@
     // Built-in graphics and virtual displays have no model number and are skipped.
     const cards = list(report.gpus).filter((g) => gpuModel(g.name));
     if (cards.length) {
-      const matched = cards.map((g) => ({ g, part: matchGpu(g, data.parts.gpu) }));
+      const matched = cards.map((g) => ({ g, part: matchGpu(g, data.parts.gpu, data.gpuMakers) }));
       const best = matched.sort((a, b) => (b.part?.score || 0) - (a.part?.score || 0))[0];
       add('gpu', best.g.name, best.part);
     }

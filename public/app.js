@@ -71,7 +71,7 @@ function specs(category, p) {
     case 'cooler': return [t('spec_cooling', { w: p.rating }), p.radiator ? t('spec_radiator', { n: p.radiator }) : t('spec_height', { n: p.height })];
     case 'board': return [p.socket, p.memory, p.size, t('spec_ramSlots', { n: p.ramSlots }), `${p.m2}× M.2`, `${p.sata}× SATA`];
     case 'ram': return [p.memory, `${p.size}GB`, `${p.sticks}×`, `${p.speed} MT/s`];
-    case 'gpu': return [t('spec_vram', { n: p.vram }), `${p.power}W`, t('spec_length', { n: p.length }), p.pin8 ? t('spec_cables', { n: p.pin8 }) : null, p.v12 && '12V-2x6'];
+    case 'gpu': return [t('spec_vram', { n: p.vram }), `${p.power}W`, t('spec_length', { n: p.length }), t('spec_fans', { n: p.fans }), p.pin8 ? t('spec_cables', { n: p.pin8 }) : null, p.v12 && '12V-2x6'];
     case 'storage': return [{ m2: 'M.2 NVMe', sata: 'SATA SSD', hdd: 'SATA HDD' }[p.type], p.gen ? `PCIe ${p.gen}.0` : null];
     case 'psu': return [`${p.watts}W`, p.form, t('spec_cables', { n: p.pin8 }), p.v12 && '12V-2x6'];
     default: return [p.boards.join(' / '), t('spec_gpuMax', { n: p.gpuMax }), t('spec_coolerMax', { n: p.coolerMax }), p.radiator ? t('spec_radiatorMax', { n: p.radiator }) : null, p.psuForms.join(' / ')];
@@ -125,13 +125,15 @@ const scene = SCENE.create($('#viewer'), {
     if (!chosen.length) return { ...base, text: t(isOptional(category, parts) ? 'optional' : 'clickToChoose') };
     const [p] = chosen;
     const text = p.name.replace(/^(NVIDIA GeForce|AMD Radeon|Intel Arc|AMD|Intel) /, '').replace(/ \(.*\)$/, '')
+      + (p.maker && p.look !== 'fe' && p.look !== 'amd-ref' ? ` · ${p.maker}` : '')
       + (chosen.length > 1 ? ` +${chosen.length - 1}` : '');
     const detail = {
       cpu: () => `${p.socket} · ${t('spec_cores', { c: p.cores, t: p.threads })}`,
       cooler: () => t('spec_cooling', { w: p.rating }),
       board: () => `${p.socket} · ${p.ramSlots}× RAM · ${p.m2}× M.2`,
       ram: () => `${p.sticks}× · ${p.speed} MT/s`,
-      gpu: () => `${p.power}W · ${t('spec_length', { n: p.length })}`,
+      // A particular card shows whose card it is; a plain chip its size.
+      gpu: () => (p.maker ? `${p.maker} ${p.line} · ${t('spec_fans', { n: p.fans })}` : `${p.power}W · ${t('spec_length', { n: p.length })}`),
       storage: () => specs('storage', p).filter(Boolean).join(' · '),
       psu: () => [p.form, p.v12 && '12V-2x6'].filter(Boolean).join(' · '),
       case: () => p.boards.join(' / '),

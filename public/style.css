@@ -369,6 +369,26 @@ dialog summary { cursor: pointer; margin-bottom: 8px; }
 .gpu.intel .cut { background: #38bdf8; }
 .gpu-fans { position: absolute; inset: 1px 4px 11px; display: flex; align-items: center; justify-content: space-evenly; }
 .gpu-name { position: absolute; inset: auto 0 0; overflow: hidden; color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-align: center; white-space: nowrap; }
+/* Card makers: colours close to the real coolers. */
+.gpu-maker { position: absolute; left: 7px; top: 4px; color: var(--maker, #dfe4f5); font-size: 8px; font-weight: 900; letter-spacing: .14em; }
+.obj.gpu[class*="look-"] .shroud .front { background: linear-gradient(160deg, var(--shell-a), var(--shell-b) 55%, var(--shell-c)); box-shadow: inset 0 0 0 1px var(--edge); }
+.obj.gpu[class*="look-"] .shroud .face:not(.front) { background: linear-gradient(135deg, var(--shell-a), var(--shell-b)); }
+.obj.gpu[class*="look-"] .cut { background: var(--cut); }
+.obj.gpu[class*="look-"] .gpu-name { color: var(--text, #fff); }
+.look-fe { --shell-a: #e3e6ed; --shell-b: #9ea4b3; --shell-c: #cfd3dc; --edge: #f4f6fb; --cut: transparent; --text: #1d2130; }
+.obj.gpu.look-fe .shroud .front { border-radius: 4px; }
+.look-fe .gpu-fans { justify-content: space-between; padding: 0 3%; }
+.look-fe .gpu-name { font-size: 8px; }
+.look-xfx { --shell-a: #2a2b31; --shell-b: #0c0c0f; --shell-c: #1e1f24; --edge: #8a8f9c; --cut: #c3c7d1; --maker: #e5e7eb; }
+.look-asus-dual { --shell-a: #3a3d44; --shell-b: #15161a; --shell-c: #2c2f36; --edge: #9aa0ab; --cut: #e5e7eb; }
+.look-asus-prime { --shell-a: #d5d9e1; --shell-b: #8f96a6; --shell-c: #c3c8d2; --edge: #eef0f5; --cut: #2b2f3a; --text: #1d2130; --maker: #1d2130; }
+.look-msi-ventus { --shell-a: #3b3f47; --shell-b: #1a1c21; --shell-c: #30333a; --edge: #8b919c; --cut: #a8aebb; }
+.look-msi-gaming { --shell-a: #26272c; --shell-b: #0b0b0e; --shell-c: #1d1e23; --edge: #7b2030; --cut: #e11d2e; --maker: #f87171; }
+.look-gigabyte { --shell-a: #2e3138; --shell-b: #101114; --shell-c: #262930; --edge: #7d8796; --cut: #93a6c4; }
+.look-sapphire { --shell-a: #2b2c31; --shell-b: #0d0d10; --shell-c: #222328; --edge: #7a7f8a; --cut: #dc2626; --maker: #f3f4f6; }
+.look-zotac { --shell-a: #34363c; --shell-b: #121316; --shell-c: #2a2c31; --edge: #858a95; --cut: #b5b9c2; }
+.look-amd-ref { --shell-a: #2e2f35; --shell-b: #101013; --shell-c: #26272c; --edge: #6e7280; --cut: #ef4444; }
+.look-intel-le { --shell-a: #25262b; --shell-b: #0a0a0c; --shell-c: #1c1d21; --edge: #5b5f6b; --cut: #f3f4f6; }
 .light-strip { position: absolute; left: 14%; right: 14%; bottom: 3px; height: 4px; border-radius: 3px; background: #59638c; }
 .powered .light-strip { background: linear-gradient(90deg, #22d3ee, #a855f7, #22d3ee); box-shadow: 0 0 10px #a855f7; }
 .obj .bracket .face { background: linear-gradient(#e0e5f3, #8d96b4 50%, #c5ccdf); }
@@ -376,6 +396,7 @@ dialog summary { cursor: pointer; margin-bottom: 8px; }
 .port { width: 38%; height: 8px; border-radius: 2px; background: #0a0d17; box-shadow: 0 0 0 1px #4a547c; }
 .obj .gold .face { background: repeating-linear-gradient(90deg, #f2d479 0 3px, #8a6d1f 3px 5px); }
 .obj .power-plug .face { background: #0b0e19; }
+.obj .power-plug.small .top { background: radial-gradient(circle, #4a547c 30%, transparent 36%) 0 0 / 4.5px 5px, #0b0e19; }
 .obj .power-plug .top { background: radial-gradient(circle, #4a547c 30%, transparent 36%) 0 0 / 8px 8px, #0b0e19; }
 
 /* ---------- Drives ---------- */

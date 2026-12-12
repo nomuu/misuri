@@ -328,8 +328,6 @@
     gpu('rx6800', 'AMD Radeon RX 6800 16GB', 16, 250, 270, 2, 650, 100),
     gpu('rx6750xt', 'AMD Radeon RX 6750 XT 12GB', 12, 250, 270, 2, 650, 85),
     gpu('rx6700xt', 'AMD Radeon RX 6700 XT 12GB', 12, 230, 270, 2, 650, 80),
-    // Specific board partner models go after the generic card and are marked as variants.
-    { ...gpu('rx6700xt-qick319', 'AMD Radeon RX 6700 XT 12GB (XFX Speedster QICK 319)', 12, 230, 323, 2, 650, 80), variant: true },
     gpu('rx6650xt', 'AMD Radeon RX 6650 XT 8GB', 8, 180, 240, 1, 500, 66),
     gpu('rx6600xt', 'AMD Radeon RX 6600 XT 8GB', 8, 160, 240, 1, 500, 63),
     gpu('rx6600', 'AMD Radeon RX 6600 8GB', 8, 132, 230, 1, 500, 55),
@@ -349,6 +347,65 @@
     gpu('a580', 'Intel Arc A580 8GB', 8, 185, 250, 2, 550, 45),
     gpu('a380', 'Intel Arc A380 6GB', 6, 75, 200, 0, 350, 22),
   ];
+
+  /*
+   * Particular cards: the same chip, but its own length, fan count and look.
+   * Sizes are from the maker's spec sheet or a review. The id of the plain card
+   * is kept first, so "rx6700xt-qick319" is an RX 6700 XT.
+   * slots: thickness in expansion slots. look: colour scheme in style.css.
+   * plug: '12v' for the small 12-pin or 12V-2x6 socket instead of 8-pin plugs.
+   */
+  const MAKERS = { XFX: 'xfx', ASUS: 'asus', MSI: 'msi', Gigabyte: 'gigabyte', Sapphire: 'sapphire', Zotac: 'zotac', NVIDIA: 'nvidia', AMD: 'amd', Intel: 'intel' };
+  const card = (base, suffix, maker, line, length, fans, slots, look, extra = {}) => ({ base, suffix, maker, line, length, fans, slots, look, ...extra });
+  const CARDS = [
+    card('rtx5090', 'fe', 'NVIDIA', 'Founders Edition', 304, 2, 2, 'fe', { plug: '12v' }),
+    card('rtx5080', 'fe', 'NVIDIA', 'Founders Edition', 304, 2, 2, 'fe', { plug: '12v' }),
+    card('rtx5070', 'fe', 'NVIDIA', 'Founders Edition', 242, 2, 2, 'fe', { plug: '12v' }),
+    card('rtx5070', 'prime', 'ASUS', 'Prime', 304, 3, 2.5, 'asus-prime'),
+    card('rtx5070', 'ventus3x', 'MSI', 'Ventus 3X', 303, 3, 2.5, 'msi-ventus'),
+    card('rtx5070', 'shadow2x', 'MSI', 'Shadow 2X', 231, 2, 2.5, 'msi-ventus'),
+    card('rtx5070', 'eaglesff', 'Gigabyte', 'Eagle OC SFF', 290, 3, 2.5, 'gigabyte'),
+    card('rtx4090', 'fe', 'NVIDIA', 'Founders Edition', 304, 2, 3, 'fe', { plug: '12v' }),
+    card('rtx4080', 'fe', 'NVIDIA', 'Founders Edition', 310, 2, 3, 'fe', { plug: '12v' }),
+    card('rtx4070s', 'fe', 'NVIDIA', 'Founders Edition', 244, 2, 2, 'fe', { plug: '12v' }),
+    card('rtx4070', 'fe', 'NVIDIA', 'Founders Edition', 244, 2, 2, 'fe', { plug: '12v' }),
+    card('rtx4060', 'dual', 'ASUS', 'Dual', 227, 2, 2.5, 'asus-dual'),
+    card('rtx4060', 'dualv2', 'ASUS', 'Dual V2', 202, 2, 2, 'asus-dual'),
+    card('rtx4060', 'twinedge', 'Zotac', 'Twin Edge', 221, 2, 2, 'zotac'),
+    card('rtx4060', 'windforce', 'Gigabyte', 'Windforce', 192, 2, 2, 'gigabyte'),
+    card('rtx4060', 'gamingx', 'MSI', 'Gaming X', 247, 2, 2, 'msi-gaming'),
+    card('rtx3080', 'fe', 'NVIDIA', 'Founders Edition', 285, 2, 2, 'fe', { plug: '12v' }),
+    card('rtx3070', 'fe', 'NVIDIA', 'Founders Edition', 242, 2, 2, 'fe', { plug: '12v' }),
+    card('rtx3060ti', 'fe', 'NVIDIA', 'Founders Edition', 242, 2, 2, 'fe', { plug: '12v' }),
+    card('rtx3060', 'ventus2x', 'MSI', 'Ventus 2X', 235, 2, 2, 'msi-ventus'),
+    card('rtx3060', 'twinedge', 'Zotac', 'Twin Edge', 224, 2, 2, 'zotac'),
+    card('rx9070xt', 'pulse', 'Sapphire', 'Pulse', 320, 3, 3, 'sapphire'),
+    card('rx9070xt', 'swift', 'XFX', 'Swift', 325, 3, 3, 'xfx'),
+    card('rx7900xtx', 'ref', 'AMD', 'reference', 287, 3, 2.5, 'amd-ref'),
+    card('rx7900xt', 'ref', 'AMD', 'reference', 276, 3, 2.5, 'amd-ref'),
+    card('rx7800xt', 'ref', 'AMD', 'reference', 267, 2, 2.5, 'amd-ref'),
+    card('rx7600', 'ref', 'AMD', 'reference', 204, 2, 2, 'amd-ref'),
+    card('rx6800xt', 'ref', 'AMD', 'reference', 267, 3, 2.5, 'amd-ref'),
+    card('rx6700xt', 'qick319', 'XFX', 'Speedster QICK 319', 323, 3, 2.5, 'xfx'),
+    card('rx6700xt', 'dual', 'ASUS', 'Dual', 295, 2, 2.7, 'asus-dual'),
+    card('rx6700xt', 'ref', 'AMD', 'reference', 267, 2, 2, 'amd-ref'),
+    card('b580', 'le', 'Intel', 'Limited Edition', 272, 2, 2, 'intel-le'),
+    card('a770', 'le', 'Intel', 'Limited Edition', 267, 2, 2, 'intel-le'),
+    card('a750', 'le', 'Intel', 'Limited Edition', 267, 2, 2, 'intel-le'),
+  ];
+  // Each card goes right after its plain chip in the list.
+  for (const c of [...CARDS].reverse()) {
+    const at = GPUS.findIndex((p) => p.id === c.base);
+    if (at < 0) throw new Error(`unknown card ${c.base}`);
+    const base = GPUS[at];
+    const { suffix, maker, line, ...look } = c;
+    GPUS.splice(at + 1, 0, { ...base, ...look, id: `${base.id}-${suffix}`, name: `${base.name} (${maker} ${line})`, maker, makerKey: MAKERS[maker], line, variant: true });
+  }
+  // A plain chip shows a typical partner card: longer cards carry more fans.
+  for (const p of GPUS) {
+    p.fans ??= p.length >= 280 ? 3 : p.length >= 200 ? 2 : 1;
+    p.slots ??= p.power >= 300 ? 3 : p.power >= 180 ? 2.5 : 2;
+  }
 
   const drive = (id, name, type, gen = 0) => ({ id, name, type, gen });
   const STORAGE = [
@@ -409,6 +466,7 @@
   const DATA = {
     parts: { cpu: CPUS, cooler: COOLERS, board: BOARDS, ram: RAM, gpu: GPUS, storage: STORAGE, psu: PSUS, case: CASES },
     presets: PRESETS,
+    gpuMakers: { '1682': 'XFX', '1043': 'ASUS', '1462': 'MSI', '1458': 'Gigabyte', '1DA2': 'Sapphire', '19DA': 'Zotac', '10DE': 'NVIDIA', '1002': 'AMD', '8086': 'Intel' },
   };
   if (typeof module === 'object') module.exports = DATA;
   else root.DATA = DATA;

@@ -176,6 +176,7 @@ const STRINGS = {
   spec_radiator: ['{n}mm radiator', '{n}mm radiator', '{n}mmラジエーター', '{n}mm 라디에이터', '{n}mm 冷排'],
   spec_ramSlots: ['{n} RAM slots', '{n} RAM slot', 'メモリ{n}スロット', '램 슬롯 {n}개', '{n}条内存插槽'],
   spec_vram: ['{n}GB video memory', '{n}GB VRAM', 'VRAM {n}GB', 'VRAM {n}GB', '{n}GB 显存'],
+  spec_fans: ['{n}× fan', '{n}× fan', 'ファン×{n}', '팬 ×{n}', '风扇 ×{n}'],
   spec_length: ['{n}mm long', '{n}mm ang haba', '長さ{n}mm', '길이 {n}mm', '长 {n}mm'],
   spec_cables: ['{n}× PCIe 8-pin', '{n}× PCIe 8-pin', 'PCIe 8ピン×{n}', 'PCIe 8핀 ×{n}', 'PCIe 8针 ×{n}'],
   spec_gpuMax: ['GPU up to {n}mm', 'GPU hanggang {n}mm', 'GPU {n}mmまで', 'GPU 최대 {n}mm', '显卡限长 {n}mm'],

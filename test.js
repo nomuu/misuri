@@ -103,6 +103,23 @@ test('every listed CPU and graphics card can be detected by name', () => {
   }
 });
 
+test('the card maker code finds that maker\'s card', () => {
+  const one = (gpu) => DETECT.match({ gpus: [gpu] }, DATA)[0]?.part?.id;
+  // XFX makes the QICK 319; other makers, or several cards of one maker, give the plain chip.
+  assert.strictEqual(one({ name: 'AMD Radeon RX 6700 XT', vram: 12, maker: '1682' }), 'rx6700xt-qick319');
+  assert.strictEqual(one({ name: 'AMD Radeon RX 6700 XT', vram: 12, maker: '148C' }), 'rx6700xt');
+  assert.strictEqual(one({ name: 'NVIDIA GeForce RTX 5070', vram: 12, maker: '10de' }), 'rtx5070-fe');
+  assert.strictEqual(one({ name: 'NVIDIA GeForce RTX 5070', vram: 12, maker: '1462' }), 'rtx5070');
+});
+
+test('every particular card has a chip, a fan count and a size', () => {
+  for (const p of DATA.parts.gpu) {
+    assert.ok([1, 2, 3].includes(p.fans) && p.slots >= 2 && p.length > 150, p.name);
+    if (p.variant) assert.ok(DATA.parts.gpu.some((chip) => chip.id === p.base && !chip.variant) && p.maker && p.line, p.name);
+  }
+  assert.strictEqual(DATA.parts.gpu.find((p) => p.id === 'rx6700xt-qick319').fans, 3);
+});
+
 test('Windows style names are understood', () => {
   const one = (report) => DETECT.match(report, DATA)[0]?.part?.id;
   assert.strictEqual(one({ cpu: '12th Gen Intel(R) Core(TM) i5-12400F' }), 'i5-12400f');
